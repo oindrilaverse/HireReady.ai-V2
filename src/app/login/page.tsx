@@ -188,11 +188,8 @@ export default function LoginPage() {
             <p className="text-xs text-[#94A3B8]">
               <button
                 type="button"
-                onClick={async () => {
-                  await supabase.auth.signInWithPassword({
-                    email: email.trim() || "candidate@hireready.ai",
-                    password: "instant-access",
-                  });
+                onClick={() => {
+                  (supabase.auth as any).signInInstant?.(email.trim() || "candidate@hireready.ai");
                   router.push("/workspace");
                 }}
                 className="text-white hover:text-[#FF007F] font-semibold underline underline-offset-4 cursor-pointer"

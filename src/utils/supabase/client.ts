@@ -132,6 +132,12 @@ export function createClient() {
         return getSessionOffline;
       }
 
+      if (prop === "signInInstant") {
+        return function signInInstant(email: string) {
+          return buildFallbackSession(email || "candidate@hireready.ai");
+        };
+      }
+
       if (prop === "signUp") {
         return async function signUp(params: any): Promise<any> {
           if (!hasValidEnv || (typeof navigator !== "undefined" && !navigator.onLine)) {
