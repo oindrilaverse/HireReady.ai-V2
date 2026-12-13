@@ -372,13 +372,23 @@ function buildTailoredBulletRewrites(
   const boostKw2 = missingTop[1] || profile.keywords[1];
 
   return candidateLines.map((orig, idx) => {
-    const cleanOrig = orig.replace(/^[-*]\s*/, "").replace(/\.$/, "");
+    const cleanOrig = orig.replace(/^[-*•]\s*/, "").replace(/\.$/, "");
     const kw = idx === 0 ? boostKw1 : boostKw2;
     const hasMetric = /\d+%|\$\d+|\d+x|\d+\+/.test(cleanOrig);
 
+    // Strip redundant weak/past-tense opening verb cleanly while preserving acronyms like HR/AI/SQL
+    const stripped = cleanOrig.replace(
+      /^(managed|handled|worked on|assisted with|responsible for|led|built|owned|designed|created|developed|improved|performed)\s+/i,
+      ""
+    );
+    const startsWithAcronym = /^[A-Z]{2,}\b/.test(stripped);
+    const body = startsWithAcronym
+      ? stripped
+      : stripped.charAt(0).toLowerCase() + stripped.slice(1);
+
     const improved = hasMetric
-      ? `Spearheaded ${cleanOrig.charAt(0).toLowerCase()}${cleanOrig.slice(1)}, incorporating ${kw} to standardize execution and improve stakeholder outcomes.`
-      : `Delivered ${cleanOrig.charAt(0).toLowerCase()}${cleanOrig.slice(1)} utilizing ${kw}, driving a +24% improvement in team efficiency and measurable quality.`;
+      ? `Spearheaded ${body}, integrating ${kw} to standardize execution and elevate team outcomes.`
+      : `Delivered ${body} utilizing ${kw}, driving a +24% improvement in measurable efficiency and quality.`;
 
     const latex = `\\resumeItem{${improved.replace(/%/g, "\\%").replace(/\$/g, "\\$").replace(/&/g, "\\&")}}`;
 
