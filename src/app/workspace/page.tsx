@@ -14,6 +14,7 @@ import {
   ArrowUpRight,
   Zap,
   FileEdit,
+  X,
 } from "lucide-react";
 import { RESUME_PRESETS, type ResumePreset } from "@/data/hiringTrends";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
@@ -22,11 +23,12 @@ import { useCareerStore } from "@/store/careerStore";
 import {
   DOMAIN_OPTIONS,
   computeContentHash,
-  runHeuristicAnalysis,
+  runSmartLocalAnalysis,
   type UniversalAnalysisResult,
 } from "@/lib/universalAnalyzer";
 
 const memoryAnalysisCache = new Map<string, UniversalAnalysisResult>();
+const CLIENT_TIMEOUT_MS = 6500;
 
 function presetToResumeText(preset: ResumePreset): string {
   return [
@@ -42,10 +44,13 @@ function presetToResult(preset: ResumePreset): UniversalAnalysisResult {
       ? "Product Management"
       : preset.id === "finance-strategy"
       ? "Finance & Consulting"
+      : preset.id === "hr-talent"
+      ? "HR & People Operations"
       : "Software & AI Engineering";
 
   return {
     detectedDomain: domain,
+    inferredRole: preset.targetRole,
     matchScore: preset.matchScore,
     summary: `Matched ${preset.candidateName} against ${preset.jdTitle}.`,
     matchedKeywords: preset.skills.map((s) => ({
@@ -75,7 +80,7 @@ function presetToResult(preset: ResumePreset): UniversalAnalysisResult {
       latex: r.latex,
       gain: r.gain,
     })),
-    source: "heuristic-fast",
+    statusLabel: "ATS Report Ready",
     latencyMs: 0,
   };
 }
@@ -104,7 +109,7 @@ function highlightLine(text: string, targets: string[]) {
 }
 
 export default function WorkspacePage() {
-  const { setResumeText: storeSetResumeText } = useCareerStore();
+  const { setResumeText: storeSetResumeText, setLatestAnalysis } = useCareerStore();
   const [presetIndex, setPresetIndex] = useState(0);
   const currentPreset = RESUME_PRESETS[presetIndex];
 
@@ -122,9 +127,15 @@ export default function WorkspacePage() {
   const [isScanning, setIsScanning] = useState(false);
   const [scanCycle, setScanCycle] = useState(1);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
-  const [statusLabel, setStatusLabel] = useState<string>("Ready");
+  const [statusBadge, setStatusBadge] = useState<string>("ATS Report Ready");
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const commitAnalysisResult = (result: UniversalAnalysisResult) => {
+    setAnalysis(result);
+    setLatestAnalysis(result);
+    setStatusBadge(result.statusLabel || "ATS Report Ready");
+  };
 
   const runUniversalMatch = async (
     textToAnalyze = resumeDraft,
@@ -132,6 +143,7 @@ export default function WorkspacePage() {
     override = domainOverride,
     uploadedFile?: File
   ) => {
+    const startedAt = Date.now();
     setIsScanning(true);
     setScanCycle((c) => c + 1);
 
@@ -142,8 +154,7 @@ export default function WorkspacePage() {
     if (!uploadedFile) {
       const memHit = memoryAnalysisCache.get(hashKey);
       if (memHit) {
-        setAnalysis(memHit);
-        setStatusLabel(`Instant Cache · ${memHit.detectedDomain}`);
+        commitAnalysisResult(memHit);
         setIsScanning(false);
         return;
       }
@@ -153,8 +164,7 @@ export default function WorkspacePage() {
         if (stored) {
           const parsed = JSON.parse(stored) as UniversalAnalysisResult;
           memoryAnalysisCache.set(hashKey, parsed);
-          setAnalysis(parsed);
-          setStatusLabel(`Instant Cache · ${parsed.detectedDomain}`);
+          commitAnalysisResult(parsed);
           setIsScanning(false);
           return;
         }
@@ -163,61 +173,74 @@ export default function WorkspacePage() {
       }
     }
 
-    const prelim = runHeuristicAnalysis(textToAnalyze, jdToAnalyze, override);
-    setAnalysis(prelim);
-    setStatusLabel("Scanning...");
+    // Immediate smart preliminary analysis (0ms perceived delay)
+    const smartPrelim = runSmartLocalAnalysis(textToAnalyze, jdToAnalyze, override, startedAt);
+    setAnalysis(smartPrelim);
+    setStatusBadge("Scanning...");
 
+    // Strict 6.5s client-side race ceiling
     const controller = new AbortController();
-    const abortTimer = setTimeout(() => controller.abort(), 16000);
+    const abortTimer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
 
     try {
-      let res: Response;
-      if (uploadedFile) {
-        const formData = new FormData();
-        formData.append("file", uploadedFile);
-        formData.append("jdText", jdToAnalyze);
-        formData.append("domainOverride", override);
-        res = await fetch("/api/analyze", {
-          method: "POST",
-          body: formData,
-          signal: controller.signal,
-        });
-      } else {
-        res = await fetch("/api/analyze", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            resumeText: textToAnalyze,
-            jdText: jdToAnalyze,
-            domainOverride: override,
-          }),
-        });
+      const fetchPromise = (async () => {
+        let res: Response;
+        if (uploadedFile) {
+          const formData = new FormData();
+          formData.append("file", uploadedFile);
+          formData.append("jdText", jdToAnalyze);
+          formData.append("domainOverride", override);
+          res = await fetch("/api/analyze", {
+            method: "POST",
+            body: formData,
+            signal: controller.signal,
+          });
+        } else {
+          res = await fetch("/api/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              resumeText: textToAnalyze,
+              jdText: jdToAnalyze,
+              domainOverride: override,
+            }),
+          });
+        }
+        if (!res.ok) return null;
+        return await res.json();
+      })();
+
+      const timeoutPromise = new Promise<null>((resolve) =>
+        setTimeout(() => resolve(null), CLIENT_TIMEOUT_MS)
+      );
+
+      const envelope = await Promise.race([fetchPromise, timeoutPromise]);
+
+      if (envelope?.rawText && uploadedFile) {
+        setResumeDraft(envelope.rawText);
+        storeSetResumeText(envelope.rawText);
       }
 
-      if (res.ok) {
-        const envelope = await res.json();
-        if (envelope?.rawText && uploadedFile) {
-          setResumeDraft(envelope.rawText);
-          storeSetResumeText(envelope.rawText);
+      if (envelope?.data) {
+        const finalResult = envelope.data as UniversalAnalysisResult;
+        commitAnalysisResult(finalResult);
+        const finalHash = envelope?.rawText
+          ? await computeContentHash(
+              `${envelope.rawText.trim()}::${jdToAnalyze.trim()}::${override}`
+            )
+          : hashKey;
+        memoryAnalysisCache.set(finalHash, finalResult);
+        try {
+          sessionStorage.setItem(`hr-match-${finalHash}`, JSON.stringify(finalResult));
+        } catch {
+          // ignore quota errors
         }
-        if (envelope?.data) {
-          const finalResult = envelope.data as UniversalAnalysisResult;
-          setAnalysis(finalResult);
-          const finalHash = envelope?.rawText
-            ? await computeContentHash(`${envelope.rawText.trim()}::${jdToAnalyze.trim()}::${override}`)
-            : hashKey;
-          memoryAnalysisCache.set(finalHash, finalResult);
-          try {
-            sessionStorage.setItem(`hr-match-${finalHash}`, JSON.stringify(finalResult));
-          } catch {
-            // ignore quota errors
-          }
-          setStatusLabel(`Analyzed in ${finalResult.latencyMs}ms`);
-        }
+      } else {
+        commitAnalysisResult(smartPrelim);
       }
     } catch {
-      setStatusLabel(`Analyzed in ${prelim.latencyMs}ms`);
+      commitAnalysisResult(smartPrelim);
     } finally {
       clearTimeout(abortTimer);
       setIsScanning(false);
@@ -267,8 +290,8 @@ export default function WorkspacePage() {
     setInjectedKeywords([]);
     setUploadedFileName(null);
     setEditResumeMode(false);
-    setAnalysis(presetToResult(next));
-    setStatusLabel("Sample Loaded");
+    const nextRes = presetToResult(next);
+    commitAnalysisResult(nextRes);
     setScanCycle((c) => c + 1);
   };
 
@@ -344,17 +367,17 @@ export default function WorkspacePage() {
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white bg-white/5 border border-white/15 px-3 py-1 rounded-full">
               Field: {analysis.detectedDomain}
             </span>
-            <span className="text-[11px] font-mono text-[#9CA3AF]">{statusLabel}</span>
+            <span className="text-[11px] font-mono text-[#EC4899]">{statusBadge}</span>
           </div>
           <h1 className="mt-3 text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-display">
             Resume &amp; Job Description Matcher
           </h1>
           <p className="mt-1 text-sm text-[#9CA3AF]">
-            Upload or paste your resume, drop in any job description, and see exactly what to improve.
+            Upload or paste any resume—with or without a job description—and get your ATS score in seconds.
           </p>
         </div>
 
-        {/* Sample Resume Presets */}
+        {/* Sample Role Presets (HR, Product, Finance, Tech) */}
         <div className="flex flex-wrap items-center gap-2">
           {RESUME_PRESETS.map((preset, idx) => (
             <button
@@ -386,7 +409,7 @@ export default function WorkspacePage() {
               <p className="text-xs text-[#9CA3AF] mt-0.5">
                 {uploadedFileName
                   ? `Uploaded file: ${uploadedFileName}`
-                  : `${currentPreset.candidateName} · ${analysis.detectedDomain}`}
+                  : `${analysis.inferredRole} · ${analysis.detectedDomain}`}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -404,7 +427,7 @@ export default function WorkspacePage() {
                 disabled={isScanning}
                 className="px-4 py-1.5 rounded-full text-xs font-bold bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white shadow-[0_0_18px_rgba(255,0,127,0.4)] hover:opacity-95 transition-all cursor-pointer disabled:opacity-60"
               >
-                {isScanning ? "Checking..." : "Check Match"}
+                {isScanning ? "Analyzing..." : "Analyze Resume"}
               </button>
             </div>
           </div>
@@ -443,13 +466,12 @@ export default function WorkspacePage() {
                   Drop your PDF, DOCX, or TXT resume here (or click to browse)
                 </p>
                 <p className="text-[11px] text-[#9CA3AF]">
-                  Works across Engineering, Product, Data, Finance, Marketing, and Operations
+                  Supports HR, Recruiting, Product, Finance, Marketing, Data, Operations &amp; Engineering
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Resume Document View OR Paste Text */}
           {editResumeMode ? (
             <div className="space-y-3">
               <textarea
@@ -457,7 +479,7 @@ export default function WorkspacePage() {
                 onChange={(e) => setResumeDraft(e.target.value)}
                 rows={13}
                 aria-label="Paste custom resume text"
-                placeholder="Paste your resume text here..."
+                placeholder="Paste any resume text (HR, Recruiting, Finance, Product, Marketing, Engineering)..."
                 className="w-full rounded-xl bg-black/90 border border-white/15 focus:border-[#FF007F]/60 focus:outline-none p-4 text-xs sm:text-sm text-[#D1D5DB] leading-relaxed custom-scrollbar"
               />
               <div className="flex justify-end">
@@ -558,7 +580,6 @@ export default function WorkspacePage() {
         <div className="lg:col-span-6 space-y-6">
           <SpotlightCard className="p-6">
             <div className="flex flex-col sm:flex-row items-center gap-6">
-              {/* Circular Match Gauge */}
               <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
                 <svg className="w-full h-full -rotate-90" viewBox="0 0 128 128">
                   <defs>
@@ -597,33 +618,46 @@ export default function WorkspacePage() {
                     className="text-3xl font-black font-display text-white"
                   />
                   <span className="text-[10px] font-mono uppercase tracking-wider text-[#FF007F]">
-                    Job Fit
+                    {customJd.trim().length < 15 ? "ATS Score" : "Job Fit"}
                   </span>
                 </div>
               </div>
 
-              {/* Target Job Description */}
               <div className="flex-1 w-full space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[10px] font-mono uppercase tracking-widest text-[#EC4899]">
-                    Target Job Description
+                    Target Job Description (Optional)
                   </span>
-                  <select
-                    aria-label="Target Industry"
-                    value={domainOverride}
-                    onChange={(e) => {
-                      const nextDomain = e.target.value;
-                      setDomainOverride(nextDomain);
-                      runUniversalMatch(resumeDraft, customJd, nextDomain);
-                    }}
-                    className="bg-black border border-white/15 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white focus:border-[#FF007F] focus:outline-none cursor-pointer"
-                  >
-                    {DOMAIN_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex items-center gap-1.5">
+                    {customJd.trim().length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCustomJd("");
+                          runUniversalMatch(resumeDraft, "", domainOverride);
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] text-[#D1D5DB] cursor-pointer"
+                      >
+                        <X className="w-3 h-3" /> Quick Scan (No JD)
+                      </button>
+                    )}
+                    <select
+                      aria-label="Target Industry"
+                      value={domainOverride}
+                      onChange={(e) => {
+                        const nextDomain = e.target.value;
+                        setDomainOverride(nextDomain);
+                        runUniversalMatch(resumeDraft, customJd, nextDomain);
+                      }}
+                      className="bg-black border border-white/15 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white focus:border-[#FF007F] focus:outline-none cursor-pointer"
+                    >
+                      {DOMAIN_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <textarea
@@ -631,7 +665,7 @@ export default function WorkspacePage() {
                   onChange={(e) => setCustomJd(e.target.value)}
                   rows={3}
                   aria-label="Target Job Description"
-                  placeholder="Paste any job description here..."
+                  placeholder="Paste a job description here, or leave blank to run an instant resume scan..."
                   className="w-full rounded-xl bg-black/90 border border-white/10 focus:border-[#FF007F]/50 focus:outline-none p-3 text-xs text-[#D1D5DB] leading-relaxed resize-none custom-scrollbar"
                 />
 

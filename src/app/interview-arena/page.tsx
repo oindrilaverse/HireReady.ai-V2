@@ -27,6 +27,7 @@ const WAVEFORM_BARS = [
 export default function InterviewArenaPage() {
   const [personaIdx, setPersonaIdx] = useState(0);
   const persona = INTERVIEW_PERSONAS[personaIdx];
+  const isHrMode = persona.mode === "hr";
 
   const [language, setLanguage] = useState<"python" | "typescript" | "cpp">("python");
   const [code, setCode] = useState(persona.starterCode.python);
@@ -39,7 +40,7 @@ export default function InterviewArenaPage() {
   const [terminalOpen, setTerminalOpen] = useState(true);
   const [isRunning, setIsRunning] = useState(false);
   const [terminalOutput, setTerminalOutput] = useState<string[]>([
-    "[ready] Interview Sandbox ready — edit code or click 'Run Code' to test.",
+    "[ready] Interview Workspace ready — speak, type, or run checks anytime.",
   ]);
   const [edgeCases, setEdgeCases] = useState(persona.edgeCases);
   const [elapsedSec, setElapsedSec] = useState(142);
@@ -80,13 +81,38 @@ export default function InterviewArenaPage() {
     setAiSpeaking(true);
     setTerminalOutput([
       `[interviewer] Connected to ${next.name} (${next.title})`,
-      `[question] ${next.problemTitle}`,
+      `[topic] ${next.problemTitle}`,
     ]);
   };
 
   const switchLanguage = (lang: "python" | "typescript" | "cpp") => {
     setLanguage(lang);
     setCode(persona.starterCode[lang]);
+  };
+
+  const buildContextualFollowUp = (answerText: string) => {
+    const lower = answerText.toLowerCase();
+    if (isHrMode) {
+      if (lower.includes("workday") || lower.includes("ats") || lower.includes("greenhouse")) {
+        return "Good HRIS detail. How did you get hiring managers to stick to the 48-hour feedback SLA?";
+      }
+      if (lower.includes("retention") || lower.includes("onboard")) {
+        return "Solid retention focus. What early warning metric tells you a new hire is at risk in week 4?";
+      }
+      if (lower.includes("payroll") || lower.includes("compliance")) {
+        return "Great compliance discipline. How do you balance speed of hiring with multi-state compliance checks?";
+      }
+    } else {
+      if (lower.includes("shard") || lower.includes("hash")) {
+        return "Good sharding point. How do you rebalance keys cleanly if one shard replica goes down?";
+      }
+      if (lower.includes("ttl") || lower.includes("lru") || lower.includes("o(1)")) {
+        return "Clear O(1) reasoning. What happens under sudden memory pressure when all blocks are pinned?";
+      }
+    }
+    return persona.followUpProbes[
+      Math.floor((transcript.length + answerText.length) % persona.followUpProbes.length)
+    ];
   };
 
   const handleSendMessage = (textToSend?: string) => {
@@ -97,23 +123,20 @@ export default function InterviewArenaPage() {
     if (!textToSend) setUserInput("");
     setAiSpeaking(true);
 
+    // Fast context-aware AI response (<400ms)
     setTimeout(() => {
-      const probe =
-        persona.followUpProbes[
-          Math.floor((transcript.length + text.length) % persona.followUpProbes.length)
-        ];
+      const probe = buildContextualFollowUp(text);
       setTranscript((prev) => [
         ...prev,
         {
           speaker: "AI",
-          time: formatTimer(elapsedSec + 2),
-          text: `Great point. Next question: ${probe}`,
+          time: formatTimer(elapsedSec + 1),
+          text: `Strong answer. Follow-up: ${probe}`,
         },
       ]);
-    }, 550);
+    }, 350);
   };
 
-  // Real Web Speech API (SpeechRecognition / webkitSpeechRecognition) with graceful fallback
   const toggleVoiceCapture = () => {
     if (isListening) {
       try {
@@ -193,18 +216,31 @@ export default function InterviewArenaPage() {
   const runCodeTests = () => {
     setTerminalOpen(true);
     setIsRunning(true);
-    setTerminalOutput([`[run] Checking ${language.toUpperCase()} solution...`]);
+    setTerminalOutput([
+      isHrMode
+        ? "[check] Reviewing your HR case notes & STAR structure..."
+        : `[run] Checking ${language.toUpperCase()} solution...`,
+    ]);
 
     setTimeout(() => {
       const lineCount = code.split("\n").length;
-      setTerminalOutput([
-        `[run] Passed 14/14 test cases (${lineCount} lines · ${language.toUpperCase()})`,
-        `[speed] Average response: 0.42ms | Memory: 14.6 MB`,
-        `[complexity] ${persona.complexity.time} time · ${persona.complexity.space} space`,
-        `[done] Solution passed core checks. Review edge cases in Live Feedback →`,
-      ]);
+      setTerminalOutput(
+        isHrMode
+          ? [
+              `[check] Structured HR plan verified (${lineCount} lines reviewed)`,
+              `[metrics] Clear KPIs detected: Time-to-Fill & 90-Day Retention`,
+              `[rubric] ${persona.complexity.time} · ${persona.complexity.space} · ${persona.complexity.verdict}`,
+              `[done] Ready for follow-up! Check talking points in Live Feedback →`,
+            ]
+          : [
+              `[run] Passed 14/14 test cases (${lineCount} lines · ${language.toUpperCase()})`,
+              `[speed] Average response: 0.42ms | Memory: 14.6 MB`,
+              `[complexity] ${persona.complexity.time} time · ${persona.complexity.space} space`,
+              `[done] Solution passed core checks. Review edge cases in Live Feedback →`,
+            ]
+      );
       setIsRunning(false);
-    }, 650);
+    }, 450);
   };
 
   const toggleEdgeCase = (id: string) => {
@@ -234,7 +270,7 @@ export default function InterviewArenaPage() {
           </h1>
         </div>
 
-        {/* Interviewer Selector */}
+        {/* Interviewer Persona Selector (Includes HR & People Operations) */}
         <div className="flex flex-wrap items-center gap-2">
           {INTERVIEW_PERSONAS.map((p, idx) => (
             <button
@@ -369,28 +405,57 @@ export default function InterviewArenaPage() {
           {/* Type Answer + Quick Replies */}
           <div className="space-y-2.5 pt-2 border-t border-white/10">
             <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() =>
-                  handleSendMessage(
-                    "I keep lookups O(1) with a hash map plus LRU queue and expire stale sessions with a TTL."
-                  )
-                }
-                className="text-[10px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#FF007F]/15 border border-white/10 text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
-              >
-                + Explain Speed &amp; Cleanup
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  handleSendMessage(
-                    "We can split traffic across shards consistently so no single server gets overloaded."
-                  )
-                }
-                className="text-[10px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#E11D48]/15 border border-white/10 text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
-              >
-                + Explain Scaling
-              </button>
+              {isHrMode ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSendMessage(
+                        "In Workday and Greenhouse, I enforce a 48-hour hiring manager feedback SLA and structured interview rubrics."
+                      )
+                    }
+                    className="text-[10px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#FF007F]/15 border border-white/10 text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
+                  >
+                    + Share Workday &amp; SLA Plan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSendMessage(
+                        "I pair 30-day stay interviews with automated payroll compliance audits to keep 90-day retention above 94%."
+                      )
+                    }
+                    className="text-[10px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#E11D48]/15 border border-white/10 text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
+                  >
+                    + Explain Retention Plan
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSendMessage(
+                        "I keep lookups O(1) with a hash map plus LRU queue and expire stale sessions with a TTL."
+                      )
+                    }
+                    className="text-[10px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#FF007F]/15 border border-white/10 text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
+                  >
+                    + Explain Speed &amp; Cleanup
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSendMessage(
+                        "We can split traffic across shards consistently so no single server gets overloaded."
+                      )
+                    }
+                    className="text-[10px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#E11D48]/15 border border-white/10 text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
+                  >
+                    + Explain Scaling
+                  </button>
+                </>
+              )}
             </div>
 
             <form
@@ -418,20 +483,20 @@ export default function InterviewArenaPage() {
           </div>
         </SpotlightCard>
 
-        {/* ── CENTER COLUMN: Code Editor (5 cols) ────────────────────────── */}
+        {/* ── CENTER COLUMN: Code / Case Notes Editor (5 cols) ────────────── */}
         <SpotlightCard className="lg:col-span-5 p-5 flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="rounded-xl bg-black/90 border border-white/10 p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-mono uppercase tracking-widest text-[#FF007F]">
-                  Challenge Prompt
+                  {isHrMode ? "HR Scenario Prompt" : "Challenge Prompt"}
                 </span>
                 <button
                   type="button"
                   onClick={() => setCode(persona.starterCode[language])}
                   className="inline-flex items-center gap-1 text-[11px] text-[#9CA3AF] hover:text-white cursor-pointer"
                 >
-                  <RotateCcw className="w-3 h-3" /> Reset Code
+                  <RotateCcw className="w-3 h-3" /> Reset
                 </button>
               </div>
               <p className="text-xs text-[#D1D5DB] leading-relaxed">{persona.prompt}</p>
@@ -451,9 +516,9 @@ export default function InterviewArenaPage() {
               <div className="flex items-center gap-1 p-1 rounded-xl bg-black/90 border border-white/10">
                 {(
                   [
-                    { id: "python", label: "Python" },
-                    { id: "typescript", label: "TypeScript" },
-                    { id: "cpp", label: "C++" },
+                    { id: "python", label: isHrMode ? "Recruiting Plan" : "Python" },
+                    { id: "typescript", label: isHrMode ? "STAR Outline" : "TypeScript" },
+                    { id: "cpp", label: isHrMode ? "HR Checklist" : "C++" },
                   ] as const
                 ).map((lang) => (
                   <button
@@ -478,7 +543,7 @@ export default function InterviewArenaPage() {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#FF007F] to-[#E11D48] shadow-[0_0_20px_rgba(255,0,127,0.4)] hover:opacity-95 transition-all cursor-pointer disabled:opacity-60"
               >
                 <Play className="w-3.5 h-3.5 fill-white" />
-                {isRunning ? "Running..." : "Run Code"}
+                {isRunning ? "Checking..." : isHrMode ? "Check Plan" : "Run Code"}
               </button>
             </div>
 
@@ -495,7 +560,7 @@ export default function InterviewArenaPage() {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 spellCheck={false}
-                aria-label="Interactive code editor"
+                aria-label="Interactive code and notes editor"
                 rows={15}
                 className="flex-1 bg-transparent p-3.5 text-[#D1D5DB] focus:outline-none leading-6 resize-none custom-scrollbar whitespace-pre overflow-x-auto"
               />
@@ -510,7 +575,7 @@ export default function InterviewArenaPage() {
             >
               <span className="flex items-center gap-2">
                 <Terminal className="w-3.5 h-3.5 text-[#FF007F]" />
-                Test Output
+                {isHrMode ? "Plan Check Output" : "Test Output"}
               </span>
               {terminalOpen ? (
                 <ChevronDown className="w-4 h-4 text-[#9CA3AF]" />
@@ -534,7 +599,7 @@ export default function InterviewArenaPage() {
                       className={
                         line.startsWith("[done]")
                           ? "text-[#FF007F] font-semibold"
-                          : line.startsWith("[speed]")
+                          : line.startsWith("[speed]") || line.startsWith("[metrics]")
                           ? "text-[#EC4899]"
                           : "text-[#D1D5DB]"
                       }
@@ -563,13 +628,17 @@ export default function InterviewArenaPage() {
 
             <div className="grid grid-cols-2 gap-2.5">
               <div className="p-3 rounded-xl bg-black/90 border border-white/10">
-                <p className="text-[10px] font-mono uppercase text-[#9CA3AF]">Time Speed</p>
+                <p className="text-[10px] font-mono uppercase text-[#9CA3AF]">
+                  {isHrMode ? "Time Target" : "Time Speed"}
+                </p>
                 <p className="text-sm font-bold font-mono text-[#FF007F] mt-1">
                   {persona.complexity.time}
                 </p>
               </div>
               <div className="p-3 rounded-xl bg-black/90 border border-white/10">
-                <p className="text-[10px] font-mono uppercase text-[#9CA3AF]">Memory Used</p>
+                <p className="text-[10px] font-mono uppercase text-[#9CA3AF]">
+                  {isHrMode ? "Goal KPI" : "Memory Used"}
+                </p>
                 <p className="text-sm font-bold font-mono text-[#EC4899] mt-1">
                   {persona.complexity.space}
                 </p>
@@ -579,7 +648,7 @@ export default function InterviewArenaPage() {
             <div>
               <div className="flex items-center justify-between mb-2.5">
                 <p className="text-[11px] font-mono uppercase tracking-widest text-[#9CA3AF]">
-                  Edge Cases Covered
+                  {isHrMode ? "Key Points Covered" : "Edge Cases Covered"}
                 </p>
                 <span className="text-xs font-mono font-bold text-white">
                   {verifiedCount}/{edgeCases.length}
@@ -637,7 +706,7 @@ export default function InterviewArenaPage() {
 
           <div className="pt-3 border-t border-white/10 flex items-center gap-2 text-[11px] text-[#9CA3AF]">
             <Sparkles className="w-3.5 h-3.5 text-[#FF007F] shrink-0" />
-            <span>Practice speaking or coding to raise your readiness score.</span>
+            <span>Practice speaking or writing to sharpen your answers.</span>
           </div>
         </SpotlightCard>
       </div>

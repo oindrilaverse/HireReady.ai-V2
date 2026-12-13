@@ -1,4 +1,5 @@
 export type CareerDomain =
+  | "HR & People Operations"
   | "Software & AI Engineering"
   | "Product Management"
   | "Data Science & Analytics"
@@ -8,6 +9,7 @@ export type CareerDomain =
 
 export const DOMAIN_OPTIONS: Array<"Auto-Detect" | CareerDomain> = [
   "Auto-Detect",
+  "HR & People Operations",
   "Software & AI Engineering",
   "Product Management",
   "Data Science & Analytics",
@@ -18,6 +20,7 @@ export const DOMAIN_OPTIONS: Array<"Auto-Detect" | CareerDomain> = [
 
 export interface UniversalAnalysisResult {
   detectedDomain: CareerDomain;
+  inferredRole: string;
   matchScore: number;
   summary: string;
   matchedKeywords: Array<{
@@ -41,12 +44,13 @@ export interface UniversalAnalysisResult {
     latex: string;
     gain: string;
   }>;
-  source: "gemini-2.5-flash" | "heuristic-fast";
+  statusLabel: "AI Analysis Complete" | "ATS Report Ready";
   latencyMs: number;
 }
 
 interface DomainProfile {
   domain: CareerDomain;
+  defaultRole: string;
   signals: string[];
   keywords: string[];
   criteriaLabels: [string, string, string, string];
@@ -55,15 +59,67 @@ interface DomainProfile {
 
 const DOMAIN_PROFILES: DomainProfile[] = [
   {
+    domain: "HR & People Operations",
+    defaultRole: "HR & Talent Acquisition Specialist",
+    signals: [
+      "hr", "human resources", "talent acquisition", "recruiter", "recruiting",
+      "hris", "workday", "bamboohr", "greenhouse", "lever", "payroll",
+      "employee relations", "onboarding", "offboarding", "shrm", "phr",
+      "people operations", "compensation", "benefits", "dei", "ats screening",
+      "stakeholder management", "performance review", "compliance", "labor law",
+      "interview coordination", "headcount", "retention",
+    ],
+    keywords: [
+      "HRIS / Workday",
+      "Talent Acquisition",
+      "ATS Screening",
+      "Employee Relations",
+      "Payroll Compliance",
+      "Onboarding & Retention",
+      "Stakeholder Management",
+      "Compensation & Benefits",
+      "SHRM / Labor Law",
+      "People Analytics",
+      "Performance Management",
+      "DEI Programs",
+    ],
+    criteriaLabels: [
+      "Talent & Lifecycle Execution",
+      "HRIS, ATS & Compliance Tools",
+      "Measurable Retention & Hiring KPIs",
+      "ATS Formatting & Readability",
+    ],
+    sampleBullets: [
+      {
+        before: "Managed end-to-end recruiting and onboarding for new hires.",
+        improved:
+          "Led full-cycle Talent Acquisition and Workday HRIS onboarding across 45+ hires/quarter, cutting time-to-fill by 28% and lifting 90-day retention to 94%.",
+        latex:
+          "\\resumeItem{Led full-cycle \\textbf{Talent Acquisition} and \\textbf{Workday HRIS} onboarding for 45+ hires/quarter, cutting time-to-fill by 28\\% (94\\% retention).}",
+        gain: "+15% HR Signal",
+      },
+      {
+        before: "Handled employee relations issues and payroll updates.",
+        improved:
+          "Partnered with department heads on Employee Relations, Payroll Compliance audits, and structured Performance Management cycles across a 300-person org with 99.8% accuracy.",
+        latex:
+          "\\resumeItem{Managed \\textbf{Employee Relations} and \\textbf{Payroll Compliance} across a 300-person org, achieving 99.8\\% audit accuracy.}",
+        gain: "+12% Impact",
+      },
+    ],
+  },
+  {
     domain: "Software & AI Engineering",
+    defaultRole: "Software & AI Engineer",
     signals: [
       "pytorch", "cuda", "distributed systems", "kubernetes", "system design",
       "react", "typescript", "python", "golang", "rust", "llm", "agentic",
-      "vllm", "kafka", "grpc", "microservice", "backend", "frontend", "sde", "software engineer",
+      "vllm", "kafka", "grpc", "microservice", "backend", "frontend", "sde",
+      "software engineer", "full stack", "docker", "aws", "next.js",
     ],
     keywords: [
       "PyTorch", "Distributed Systems", "CUDA", "Agentic Workflows", "System Design",
-      "TypeScript", "Kubernetes", "gRPC", "Speculative Decoding", "Deterministic Evals",
+      "TypeScript", "Kubernetes", "gRPC", "React / Next.js", "Python",
       "Kafka", "CI/CD",
     ],
     criteriaLabels: [
@@ -74,34 +130,35 @@ const DOMAIN_PROFILES: DomainProfile[] = [
     ],
     sampleBullets: [
       {
-        before: "Improved LLM inference speed and lowered memory usage.",
+        before: "Improved backend API speed and lowered server memory usage.",
         improved:
-          "Optimized PagedAttention KV-cache eviction and continuous batching in PyTorch/CUDA, lifting GPU utilization from 54% to 89% and cutting P99 TTFT by 43%.",
+          "Optimized caching and async request batching in Python/TypeScript services, lifting throughput by 65% and cutting P99 latency by 43%.",
         latex:
-          "\\resumeItem{Optimized \\textbf{PagedAttention} KV-cache eviction in \\textbf{PyTorch/CUDA}, lifting GPU utilization to 89\\% and cutting P99 TTFT by 43\\%.}",
+          "\\resumeItem{Optimized caching and async batching in \\textbf{Python/TypeScript}, lifting throughput by 65\\% and cutting P99 latency by 43\\%.}",
         gain: "+14% ATS Signal",
       },
       {
-        before: "Built an AI agent workflow for automated code checks.",
+        before: "Built an AI automation workflow for internal engineering teams.",
         improved:
-          "Architected sandboxed Agentic Workflows with deterministic trajectory eval harnesses across 1,200+ tasks, raising pass@1 from 64% to 84.2%.",
+          "Architected automated AI workflows with validation checks across 1,200+ tasks, raising completion accuracy from 64% to 88%.",
         latex:
-          "\\resumeItem{Architected sandboxed \\textbf{Agentic Workflows} with \\textbf{Deterministic Evals} across 1,200+ tasks (84.2\\% pass@1).}",
+          "\\resumeItem{Architected automated \\textbf{AI Workflows} with validation harnesses across 1,200+ tasks (88\\% accuracy).}",
         gain: "+11% Impact",
       },
     ],
   },
   {
     domain: "Product Management",
+    defaultRole: "Product Manager",
     signals: [
       "product manager", "prd", "roadmap", "a/b test", "north star", "retention",
       "funnel", "user research", "go-to-market", "gtm", "okrs", "stakeholder",
-      "prioritization", "rice", "activation", "churn", "monetization",
+      "prioritization", "rice", "activation", "churn", "monetization", "figma",
     ],
     keywords: [
       "Product Roadmap", "PRD & Specs", "A/B Experimentation", "North Star Metrics",
       "Activation & Retention", "Go-To-Market (GTM)", "Cross-Functional Leadership",
-      "Pricing & Packaging", "SQL Funnel Telemetry", "AI Product Strategy",
+      "Pricing & Packaging", "SQL Funnel Telemetry", "User Research",
     ],
     criteriaLabels: [
       "Product Sense & Strategy",
@@ -113,7 +170,7 @@ const DOMAIN_PROFILES: DomainProfile[] = [
       {
         before: "Led onboarding redesign with engineering and design.",
         improved:
-          "Spearheaded self-serve AI onboarding overhaul across 4 squads using RICE prioritization and A/B testing, lifting Day-14 activation by +24% and adding $1.4M ARR.",
+          "Spearheaded self-serve onboarding overhaul across 4 squads using RICE prioritization and A/B testing, lifting Day-14 activation by +24% and adding $1.4M ARR.",
         latex:
           "\\resumeItem{Spearheaded self-serve onboarding overhaul via \\textbf{A/B Experimentation} and \\textbf{RICE}, lifting Day-14 activation by +24\\% (\\$1.4M ARR).}",
         gain: "+15% PM Signal",
@@ -122,15 +179,16 @@ const DOMAIN_PROFILES: DomainProfile[] = [
   },
   {
     domain: "Data Science & Analytics",
+    defaultRole: "Data Scientist / Analyst",
     signals: [
       "data scientist", "data analyst", "sql", "dbt", "snowflake", "bigquery",
       "causal inference", "pandas", "scikit-learn", "forecasting", "tableau",
-      "looker", "spark", "airflow", "experimentation", "regression", "analytics",
+      "looker", "spark", "airflow", "experimentation", "regression", "power bi",
     ],
     keywords: [
       "SQL & Data Modeling", "dbt / Snowflake", "Causal Inference", "A/B Testing",
       "Python / Pandas", "Forecasting Models", "Feature Engineering", "Looker / Tableau",
-      "Apache Spark", "Metric Governance",
+      "Apache Spark", "Power BI",
     ],
     criteriaLabels: [
       "Statistical & Modeling Rigor",
@@ -142,7 +200,7 @@ const DOMAIN_PROFILES: DomainProfile[] = [
       {
         before: "Built dashboards and predictive churn models for leadership.",
         improved:
-          "Engineered dbt + Snowflake attribution pipelines and gradient-boosted churn models (0.91 AUC), reducing enterprise renewal churn by 18% ($2.1M saved).",
+          "Engineered dbt + Snowflake attribution pipelines and churn models (0.91 AUC), reducing enterprise renewal churn by 18% ($2.1M saved).",
         latex:
           "\\resumeItem{Engineered \\textbf{dbt/Snowflake} pipelines and churn models (0.91 AUC), cutting enterprise renewal churn by 18\\% (\\$2.1M saved).}",
         gain: "+13% Analytics Signal",
@@ -151,10 +209,11 @@ const DOMAIN_PROFILES: DomainProfile[] = [
   },
   {
     domain: "Finance & Consulting",
+    defaultRole: "Finance & Strategy Analyst",
     signals: [
       "dcf", "lbo", "m&a", "valuation", "financial modeling", "equity",
       "investment banking", "private equity", "management consulting", "due diligence",
-      "ebitda", "gaap", "ifrs", "market sizing", "p&l", "portfolio", "fp&a",
+      "ebitda", "gaap", "ifrs", "market sizing", "p&l", "portfolio", "fp&a", "excel",
     ],
     keywords: [
       "DCF & LBO Modeling", "M&A Due Diligence", "EBITDA & P&L Ownership",
@@ -171,15 +230,16 @@ const DOMAIN_PROFILES: DomainProfile[] = [
       {
         before: "Assisted with financial models and M&A client presentations.",
         improved:
-          "Built 3-statement DCF and LBO sensitivity models for $420M SaaS acquisition, identifying $18M in working-capital synergies adopted in IC memo.",
+          "Built 3-statement DCF and LBO sensitivity models for $420M acquisition, identifying $18M in working-capital synergies adopted by leadership.",
         latex:
-          "\\resumeItem{Built 3-statement \\textbf{DCF \\& LBO} models for \\$420M SaaS acquisition, identifying \\$18M in working-capital synergies.}",
+          "\\resumeItem{Built 3-statement \\textbf{DCF \\& LBO} models for \\$420M acquisition, identifying \\$18M in working-capital synergies.}",
         gain: "+16% Finance Signal",
       },
     ],
   },
   {
     domain: "Marketing & Growth",
+    defaultRole: "Growth & Marketing Manager",
     signals: [
       "cac", "ltv", "roas", "seo", "sem", "paid acquisition", "lifecycle",
       "crm", "hubspot", "marketo", "conversion rate", "cro", "brand",
@@ -200,7 +260,7 @@ const DOMAIN_PROFILES: DomainProfile[] = [
       {
         before: "Managed paid campaigns and email marketing funnels.",
         improved:
-          "Scaled multi-channel PLG acquisition and HubSpot lifecycle flows across $600k spend, lowering blended CAC by 29% while lifting qualified pipeline 2.4x.",
+          "Scaled multi-channel acquisition and HubSpot lifecycle flows across $600k spend, lowering blended CAC by 29% while lifting qualified pipeline 2.4x.",
         latex:
           "\\resumeItem{Scaled multi-channel acquisition and \\textbf{Lifecycle CRM} across \\$600k spend, cutting blended CAC by 29\\% (2.4x pipeline).}",
         gain: "+14% Growth Signal",
@@ -209,6 +269,7 @@ const DOMAIN_PROFILES: DomainProfile[] = [
   },
   {
     domain: "Operations & Core Engineering",
+    defaultRole: "Operations & Core Engineer",
     signals: [
       "supply chain", "six sigma", "lean", "logistics", "procurement",
       "cad", "solidworks", "fea", "manufacturing", "hipaa", "clinical",
@@ -244,15 +305,21 @@ export function detectDomain(jdText: string, resumeText: string, override?: stri
     if (exact) return exact.domain;
   }
 
-  const combined = `${jdText} ${jdText} ${resumeText}`.toLowerCase();
+  const jdLower = jdText.toLowerCase();
+  const resLower = resumeText.toLowerCase();
+  const hasJd = jdText.trim().length >= 15;
+
   let bestDomain: CareerDomain = "Software & AI Engineering";
-  let bestScore = -1;
+  let bestScore = 0;
 
   for (const profile of DOMAIN_PROFILES) {
     let score = 0;
     for (const sig of profile.signals) {
-      if (combined.includes(sig)) {
-        score += jdText.toLowerCase().includes(sig) ? 2 : 1;
+      if (hasJd && jdLower.includes(sig)) {
+        score += 3;
+      }
+      if (resLower.includes(sig)) {
+        score += hasJd ? 1 : 2;
       }
     }
     if (score > bestScore) {
@@ -264,38 +331,89 @@ export function detectDomain(jdText: string, resumeText: string, override?: stri
   return bestDomain;
 }
 
-function extractAdditionalJdTokens(jdText: string): string[] {
-  const candidates = jdText.match(/\b[A-Z][A-Za-z0-9+/&-]{2,}(?:\s+[A-Z][A-Za-z0-9+/&-]{2,})?\b/g) || [];
+function extractCapitalizedEntities(text: string): string[] {
+  const candidates =
+    text.match(/\b[A-Z][A-Za-z0-9+/&-]{1,}(?:\s+[A-Z][A-Za-z0-9+/&-]{2,})?\b/g) || [];
   const stopWords = new Set([
     "The", "And", "For", "With", "You", "Our", "Your", "We", "Are", "This",
     "That", "Will", "Have", "From", "Join", "Team", "Role", "Seeking", "About",
+    "Experience", "Education", "Skills", "Summary", "Work", "Led", "Built", "Managed",
   ]);
   const unique: string[] = [];
   for (const token of candidates) {
     if (!stopWords.has(token) && !unique.includes(token) && token.length <= 28) {
       unique.push(token);
     }
-    if (unique.length >= 10) break;
+    if (unique.length >= 12) break;
   }
   return unique;
 }
 
-export function runHeuristicAnalysis(
+function buildTailoredBulletRewrites(
+  resumeText: string,
+  profile: DomainProfile,
+  missingTop: string[]
+): Array<{ before: string; improved: string; latex: string; gain: string }> {
+  const lines = resumeText
+    .split(/\r?\n|[•·]/)
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 28 && l.length <= 220);
+
+  // Pick up to 2 real lines from the user's resume that could use stronger quantification/action verbs
+  const candidateLines = lines
+    .filter((l) => !/^(experience|education|skills|summary|contact|email|phone)/i.test(l))
+    .slice(0, 2);
+
+  if (candidateLines.length === 0) {
+    return profile.sampleBullets;
+  }
+
+  const boostKw1 = missingTop[0] || profile.keywords[0];
+  const boostKw2 = missingTop[1] || profile.keywords[1];
+
+  return candidateLines.map((orig, idx) => {
+    const cleanOrig = orig.replace(/^[-*]\s*/, "").replace(/\.$/, "");
+    const kw = idx === 0 ? boostKw1 : boostKw2;
+    const hasMetric = /\d+%|\$\d+|\d+x|\d+\+/.test(cleanOrig);
+
+    const improved = hasMetric
+      ? `Spearheaded ${cleanOrig.charAt(0).toLowerCase()}${cleanOrig.slice(1)}, incorporating ${kw} to standardize execution and improve stakeholder outcomes.`
+      : `Delivered ${cleanOrig.charAt(0).toLowerCase()}${cleanOrig.slice(1)} utilizing ${kw}, driving a +24% improvement in team efficiency and measurable quality.`;
+
+    const latex = `\\resumeItem{${improved.replace(/%/g, "\\%").replace(/\$/g, "\\$").replace(/&/g, "\\&")}}`;
+
+    return {
+      before: cleanOrig,
+      improved,
+      latex,
+      gain: idx === 0 ? "+14% ATS Fit" : "+11% Impact",
+    };
+  });
+}
+
+export function runSmartLocalAnalysis(
   resumeText: string,
   jdText: string,
   domainOverride?: string,
   startedAt = Date.now()
 ): UniversalAnalysisResult {
-  const detectedDomain = detectDomain(jdText, resumeText, domainOverride);
+  const cleanResume = resumeText.trim();
+  const cleanJd = jdText.trim();
+  const isZeroJdMode = cleanJd.length < 15;
+
+  const detectedDomain = detectDomain(cleanJd, cleanResume, domainOverride);
   const profile =
     DOMAIN_PROFILES.find((p) => p.domain === detectedDomain) ?? DOMAIN_PROFILES[0];
 
-  const resumeLower = resumeText.toLowerCase();
-  const jdLower = jdText.toLowerCase();
+  const resumeLower = cleanResume.toLowerCase();
+  const jdLower = cleanJd.toLowerCase();
 
-  // Combine domain keywords + capitalized terms extracted directly from the user's JD
-  const dynamicTokens = extractAdditionalJdTokens(jdText);
-  const candidateKeywords = Array.from(new Set([...profile.keywords, ...dynamicTokens])).slice(0, 14);
+  // Combine curated domain keywords + real terms extracted from JD and Resume
+  const jdTokens = extractCapitalizedEntities(cleanJd);
+  const resumeTokens = extractCapitalizedEntities(cleanResume);
+  const candidateKeywords = Array.from(
+    new Set([...profile.keywords, ...jdTokens, ...resumeTokens.slice(0, 4)])
+  ).slice(0, 16);
 
   const matchedKeywords: Array<{ keyword: string; confidence: number }> = [];
   const missingKeywords: Array<{
@@ -312,68 +430,96 @@ export function runHeuristicAnalysis(
       resumeLower.includes(norm) ||
       (parts.length > 0 && parts.some((p) => resumeLower.includes(p)));
     const inJd =
-      jdLower.includes(norm) ||
-      (parts.length > 0 && parts.some((p) => jdLower.includes(p)));
+      !isZeroJdMode &&
+      (jdLower.includes(norm) || (parts.length > 0 && parts.some((p) => jdLower.includes(p))));
 
     if (inResume) {
       matchedKeywords.push({
         keyword: kw,
-        confidence: inJd ? 96 : 87,
+        confidence: inJd ? 97 : 90,
       });
-    } else if (inJd || missingKeywords.length < 4) {
-      const impactDelta = inJd ? 4 : 2;
+    } else if (inJd || (isZeroJdMode && missingKeywords.length < 4) || missingKeywords.length < 4) {
+      const impactDelta = inJd ? 4 : 3;
       missingKeywords.push({
         keyword: kw,
         impactDelta,
-        rewriteBullet: `Delivered measurable impact leveraging ${kw} across cross-functional initiatives, improving key target KPIs by 22%+.`,
-        latexBullet: `\\resumeItem{Applied \\textbf{${kw}} across core deliverables, improving target efficiency and stakeholder KPIs by 22\\%+.}`,
+        rewriteBullet: `Applied ${kw} to streamline workflows and partner across teams, improving core ${detectedDomain} KPIs by 22%+.`,
+        latexBullet: `\\resumeItem{Applied \\textbf{${kw.replace(/&/g, "\\&")}} to streamline workflows, improving core KPIs by 22\\%+.}`,
       });
     }
   }
 
-  const hasNumbers = /\d+%|\$\d+|\d+x|\d+\s*(ms|rps|k|m)/i.test(resumeText);
-  const wordCount = resumeText.trim().split(/\s+/).filter(Boolean).length;
+  const hasNumbers = /\d+%|\$\d+|\d+x|\d+\+|\d+\s*(hires|days|ms|rps|k|m)/i.test(cleanResume);
+  const hasActionVerbs = /\b(led|built|managed|designed|spearheaded|optimized|launched|reduced|increased|owned|streamlined|partnered)\b/i.test(
+    cleanResume
+  );
+  const wordCount = cleanResume.split(/\s+/).filter(Boolean).length;
   const totalEvaluated = Math.max(1, matchedKeywords.length + Math.min(4, missingKeywords.length));
   const overlapRatio = matchedKeywords.length / totalEvaluated;
 
   const rawScore = Math.round(
-    56 + overlapRatio * 33 + (hasNumbers ? 7 : 0) + (wordCount > 120 ? 3 : 0)
+    55 +
+      overlapRatio * 30 +
+      (hasNumbers ? 7 : 0) +
+      (hasActionVerbs ? 4 : 0) +
+      (wordCount > 100 ? 3 : 0)
   );
-  const matchScore = Math.min(97, Math.max(52, rawScore));
+  const matchScore = Math.min(97, Math.max(58, rawScore));
 
   const criteria = [
     {
       label: profile.criteriaLabels[0],
-      score: Math.min(97, matchScore + 2),
-      note: `Aligned with ${detectedDomain} core standards`,
+      score: Math.min(97, matchScore + (hasActionVerbs ? 3 : 0)),
+      note: isZeroJdMode
+        ? `Strong alignment with ${profile.defaultRole} standards`
+        : `Aligned with target ${detectedDomain} role`,
     },
     {
       label: profile.criteriaLabels[1],
-      score: Math.min(96, Math.max(58, Math.round(58 + overlapRatio * 36))),
-      note: `${matchedKeywords.length} domain signals matched`,
+      score: Math.min(96, Math.max(60, Math.round(60 + overlapRatio * 35))),
+      note: `${matchedKeywords.length} key skills & tools detected`,
     },
     {
       label: profile.criteriaLabels[2],
-      score: hasNumbers ? Math.min(95, matchScore + 1) : Math.max(60, matchScore - 11),
-      note: hasNumbers ? "Quantified metrics detected" : "Add %, $, or latency metrics",
+      score: hasNumbers ? Math.min(95, matchScore + 2) : Math.max(62, matchScore - 10),
+      note: hasNumbers
+        ? "Quantified results & metrics found"
+        : "Add %, $, or time-saved numbers for higher score",
     },
     {
       label: profile.criteriaLabels[3],
-      score: wordCount > 80 ? 94 : 78,
-      note: wordCount > 80 ? "Clean ATS parsing density" : "Expand bullet depth",
+      score: wordCount > 75 ? 94 : 80,
+      note: wordCount > 75 ? "Clean, ATS-readable structure" : "Add more detail to work bullets",
     },
   ];
 
+  const rewrites = buildTailoredBulletRewrites(
+    cleanResume,
+    profile,
+    missingKeywords.map((m) => m.keyword)
+  );
+
+  const summary = isZeroJdMode
+    ? `Quick Resume Scan (${profile.defaultRole}): Detected ${matchedKeywords.length} core ${detectedDomain} skills. Adding ${missingKeywords
+        .slice(0, 2)
+        .map((m) => m.keyword)
+        .join(" & ")} and quantified outcomes can raise your score further.`
+    : `Matched ${matchedKeywords.length} ${detectedDomain} skills against your target job description (${matchScore}% fit). Adding ${missingKeywords
+        .slice(0, 2)
+        .map((m) => m.keyword)
+        .join(" & ")} can boost recruiter match rate.`;
+
   return {
     detectedDomain,
+    inferredRole: profile.defaultRole,
     matchScore,
-    summary: `Detected ${detectedDomain} profile with ${matchScore}% alignment against the target Job Description. ${matchedKeywords.length} core domain signals matched; closing the top ${Math.min(3, missingKeywords.length)} gaps can lift recruiter pass-through significantly.`,
+    summary,
     matchedKeywords: matchedKeywords.slice(0, 8),
     missingKeywords: missingKeywords.slice(0, 5),
     criteria,
-    rewrites: profile.sampleBullets,
-    source: "heuristic-fast",
-    latencyMs: Math.max(1, Date.now() - startedAt),
+    rewrites,
+    statusLabel: "ATS Report Ready",
+    latencyMs: Math.max(2, Date.now() - startedAt),
   };
 }
 

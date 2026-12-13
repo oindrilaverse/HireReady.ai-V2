@@ -32,7 +32,7 @@ export default function SignupPage() {
 
     try {
       const timeoutGuard = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Signup request timed out (8s). Please try again.")), 8000)
+        setTimeout(() => reject(new Error("Signup request timed out (6s). Please try again.")), 6000)
       );
 
       const { data, error: signUpError } = (await Promise.race([

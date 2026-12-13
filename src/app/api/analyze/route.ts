@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  runHeuristicAnalysis,
+  runSmartLocalAnalysis,
   type CareerDomain,
   type UniversalAnalysisResult,
 } from "@/lib/universalAnalyzer";
 
 export const runtime = "nodejs";
-export const maxDuration = 20;
+export const maxDuration = 15;
 
 const GEMINI_MODEL = "gemini-2.5-flash";
+const GEMINI_TIMEOUT_MS = 5500;
 
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
@@ -16,6 +17,7 @@ const RESPONSE_SCHEMA = {
     detectedDomain: {
       type: "STRING",
       enum: [
+        "HR & People Operations",
         "Software & AI Engineering",
         "Product Management",
         "Data Science & Analytics",
@@ -24,6 +26,7 @@ const RESPONSE_SCHEMA = {
         "Operations & Core Engineering",
       ],
     },
+    inferredRole: { type: "STRING" },
     matchScore: { type: "INTEGER" },
     summary: { type: "STRING" },
     matchedKeywords: {
@@ -78,6 +81,7 @@ const RESPONSE_SCHEMA = {
   },
   required: [
     "detectedDomain",
+    "inferredRole",
     "matchScore",
     "summary",
     "matchedKeywords",
@@ -104,11 +108,10 @@ async function extractTextFromUploadedFile(file: File): Promise<string> {
         return parsed.text;
       }
     } catch {
-      // Fallback to basic printable ASCII extraction if PDF parser fails
+      // Fallback to printable UTF-8 extraction below
     }
   }
 
-  // Fallback UTF-8 / printable text extraction for DOCX/binary
   const raw = buffer.toString("utf-8").replace(/[^\x20-\x7E\n\r\t]/g, " ");
   return raw.replace(/\s{3,}/g, " ").trim();
 }
@@ -117,26 +120,28 @@ async function analyzeWithGemini(
   resumeText: string,
   jdText: string,
   domainOverride?: string
-): Promise<Omit<UniversalAnalysisResult, "source" | "latencyMs"> | null> {
+): Promise<Omit<UniversalAnalysisResult, "statusLabel" | "latencyMs"> | null> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
 
   try {
-    const prompt = `You are an executive ATS and hiring bar-raiser across ALL industries (Software/AI Engineering, Product Management, Data Science/Analytics, Finance/Consulting, Marketing/Growth, Operations/Core Engineering).
+    const hasJd = jdText.trim().length >= 15;
+    const prompt = `You are an executive ATS and career coach across ALL industries (HR & People Operations, Software/AI Engineering, Product Management, Data Science/Analytics, Finance/Consulting, Marketing/Growth, Operations/Core Engineering).
 
-Analyze the candidate Resume against the Target Job Description.
-${domainOverride && domainOverride !== "Auto-Detect" ? `User selected domain override: ${domainOverride}.` : "Automatically detect the exact target domain from the Job Description."}
+${
+  hasJd
+    ? "Analyze the candidate Resume against the Target Job Description."
+    : "No Job Description was provided. Infer the candidate's target role and industry from their Resume, and score their ATS readiness, missing impact metrics, keywords, and improved bullet points."
+}
+${domainOverride && domainOverride !== "Auto-Detect" ? `Domain override: ${domainOverride}.` : ""}
 
-Adapt ALL extracted keywords, missing keyword gap bullets, 4 ATS rubric criteria, and bullet rewrites to match the exact role and industry in the Job Description. Keep values concise and quantified.
+Adapt all keywords, 4 rubric criteria, and bullet rewrites using the candidate's actual experience and industry language.
 
-TARGET JOB DESCRIPTION:
-${jdText.slice(0, 4500)}
-
-CANDIDATE RESUME:
-${resumeText.slice(0, 6500)}`;
+${hasJd ? `TARGET JOB DESCRIPTION:\n${jdText.slice(0, 4000)}\n\n` : ""}CANDIDATE RESUME:
+${resumeText.slice(0, 6000)}`;
 
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
@@ -152,7 +157,7 @@ ${resumeText.slice(0, 6500)}`;
             responseMimeType: "application/json",
             responseSchema: RESPONSE_SCHEMA,
             temperature: 0.2,
-            maxOutputTokens: 1400,
+            maxOutputTokens: 1300,
           },
         }),
       }
@@ -167,7 +172,8 @@ ${resumeText.slice(0, 6500)}`;
     const parsed = JSON.parse(rawText);
     return {
       detectedDomain: parsed.detectedDomain as CareerDomain,
-      matchScore: Math.min(99, Math.max(25, Number(parsed.matchScore) || 78)),
+      inferredRole: String(parsed.inferredRole || parsed.detectedDomain),
+      matchScore: Math.min(99, Math.max(40, Number(parsed.matchScore) || 78)),
       summary: String(parsed.summary || ""),
       matchedKeywords: Array.isArray(parsed.matchedKeywords) ? parsed.matchedKeywords.slice(0, 8) : [],
       missingKeywords: Array.isArray(parsed.missingKeywords) ? parsed.missingKeywords.slice(0, 5) : [],
@@ -212,15 +218,14 @@ export async function POST(request: NextRequest) {
 
     if (!resumeText.trim() && !jdText.trim()) {
       return NextResponse.json(
-        { success: false, error: "Resume text or Job Description is required." },
+        { success: false, error: "Please upload or paste a resume to analyze." },
         { status: 400 }
       );
     }
 
-    // Try fast Gemini 2.5 Flash first (15s AbortController guard), fallback cleanly to heuristic
     const geminiResult = await analyzeWithGemini(
       resumeText || jdText,
-      jdText || resumeText,
+      jdText,
       domainOverride
     );
 
@@ -230,15 +235,15 @@ export async function POST(request: NextRequest) {
         rawText: resumeText,
         data: {
           ...geminiResult,
-          source: "gemini-2.5-flash",
+          statusLabel: "AI Analysis Complete",
           latencyMs: Date.now() - startedAt,
         } satisfies UniversalAnalysisResult,
       });
     }
 
-    const fallback = runHeuristicAnalysis(
+    const smartResult = runSmartLocalAnalysis(
       resumeText || jdText,
-      jdText || resumeText,
+      jdText,
       domainOverride,
       startedAt
     );
@@ -246,14 +251,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       rawText: resumeText,
-      data: fallback,
+      data: smartResult,
     });
-  } catch (err: any) {
-    const fallback = runHeuristicAnalysis("", "", "Auto-Detect", startedAt);
+  } catch {
+    const smartResult = runSmartLocalAnalysis("", "", "Auto-Detect", startedAt);
     return NextResponse.json({
       success: true,
-      warning: err?.message || "Used fast fallback analyzer",
-      data: fallback,
+      data: smartResult,
     });
   }
 }

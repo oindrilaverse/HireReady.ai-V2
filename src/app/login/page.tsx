@@ -29,7 +29,7 @@ export default function LoginPage() {
 
     try {
       const timeoutGuard = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error("Login request timed out (8s). Please check your connection.")), 8000)
+        setTimeout(() => reject(new Error("Login request timed out (6s). Please check your connection.")), 6000)
       );
 
       const { error: authError } = (await Promise.race([

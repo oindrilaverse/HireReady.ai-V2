@@ -364,10 +364,70 @@ export const RESUME_PRESETS: ResumePreset[] = [
       { label: "Executive Clarity & Structure", score: 87, note: "Add GAAP/IFRS specificity" },
     ],
   },
+  {
+    id: "hr-talent",
+    label: "HR & Talent Acquisition",
+    targetRole: "People Operations & Talent Acquisition Partner",
+    company: "High-Growth Tech & Fortune 500",
+    candidateName: "Neha Kulkarni · MBA HR '26",
+    headline: "Full-Cycle Recruiting · Workday HRIS · Employee Relations & Payroll Compliance",
+    matchScore: 91,
+    skills: [
+      { name: "Talent Acquisition", category: "Core Systems", confidence: 95, matched: true },
+      { name: "HRIS / Workday", category: "Infra & Scale", confidence: 92, matched: true },
+      { name: "Employee Relations", category: "Evals", confidence: 90, matched: true },
+      { name: "Onboarding & Retention", category: "AI Stack", confidence: 89, matched: true },
+      { name: "ATS Screening", category: "Core Systems", confidence: 93, matched: true },
+    ],
+    missingKeywords: [
+      {
+        keyword: "Payroll Compliance",
+        impactDelta: 4,
+        latexInjection:
+          "\\resumeItem{Audited multi-state \\textbf{Payroll Compliance} and benefits filings for 320+ employees with 99.8\\% accuracy.}",
+      },
+      {
+        keyword: "Stakeholder Management",
+        impactDelta: 3,
+        latexInjection:
+          "\\resumeItem{Led \\textbf{Stakeholder Management} calibration reviews with 18 hiring managers, cutting offer turnaround by 35\\%.}",
+      },
+    ],
+    resumeLines: [
+      {
+        section: "EXPERIENCE · TALENT ACQUISITION & HR INTERN",
+        text: "Owned full-cycle Talent Acquisition and ATS Screening in Greenhouse & Workday HRIS, closing 42 technical & business hires in 16 weeks.",
+        highlightedSkills: ["Talent Acquisition", "ATS Screening", "HRIS / Workday"],
+      },
+      {
+        section: "PEOPLE OPS · ONBOARDING & EMPLOYEE RELATIONS",
+        text: "Redesigned 90-day Onboarding & Retention playbooks and supported Employee Relations reviews across 250+ employees.",
+        highlightedSkills: ["Onboarding & Retention", "Employee Relations"],
+      },
+    ],
+    jdTitle: "HR & People Operations Specialist",
+    jdSummary:
+      "Seeking an HR & People Operations Specialist experienced in Talent Acquisition, HRIS / Workday, ATS Screening, Payroll Compliance, Employee Relations, Onboarding & Retention, and Stakeholder Management.",
+    latexRewrites: [
+      {
+        before: "Handled hiring coordination and employee onboarding tasks.",
+        latex:
+          "\\resumeItem{Led full-cycle \\textbf{Talent Acquisition} and \\textbf{Workday HRIS} onboarding for 42+ hires, cutting time-to-fill by 28\\% and lifting 90-day retention to 94\\%.}",
+        gain: "+15% HR Signal",
+      },
+    ],
+    criteria: [
+      { label: "Talent & Lifecycle Execution", score: 93, note: "Strong 42+ hires & retention proof" },
+      { label: "HRIS, ATS & Compliance Tools", score: 91, note: "Workday & Greenhouse verified" },
+      { label: "Measurable Retention & Hiring KPIs", score: 89, note: "Add payroll audit numbers" },
+      { label: "ATS Formatting & Readability", score: 95, note: "Clear HR structure & verbs" },
+    ],
+  },
 ];
 
 export interface InterviewPersona {
-  id: "dist-lead" | "ai-arch" | "bar-raiser";
+  id: "dist-lead" | "ai-arch" | "bar-raiser" | "hr-lead";
+  mode?: "technical" | "hr";
   name: string;
   title: string;
   companyTag: string;
@@ -834,6 +894,89 @@ int minDagSchedule(int n, const std::vector<int>& dur,
       verdict: "Near-Optimal DAG",
     },
   },
+  {
+    id: "hr-lead",
+    mode: "hr",
+    name: "Maya Lin",
+    title: "HR & People Operations Lead",
+    companyTag: "People & Talent",
+    focus: "Talent Acquisition, Employee Relations & Stakeholder Alignment",
+    problemTitle: "Scaling High-Velocity Hiring & 90-Day Retention",
+    difficulty: "HR / People Ops",
+    prompt:
+      "A fast-growing product org needs to hire 40 engineers and product managers in 90 days while time-to-fill has crept up to 68 days and early-attrition is 18%. Walk through your Talent Acquisition, Workday/ATS workflow, and onboarding plan—and use the notes editor to outline your structured rubric.",
+    constraints: [
+      "Cut time-to-fill under 38 days without lowering hiring bar",
+      "Partner with 12+ hiring managers on structured scorecards",
+      "Ensure Payroll Compliance and measurable 90-day retention",
+    ],
+    starterCode: {
+      python: `# HR Case Notes — Structured Recruiting & Retention Plan
+# 1. Pipeline Audit (ATS Screening + Workday HRIS)
+- Audit stage drop-offs between Recruiter Screen and HM Onsite
+- Calibrate structured interview scorecards across 12 hiring managers
+
+# 2. 30-60-90 Day Onboarding & Employee Relations
+- Automate pre-boarding compliance & payroll setup 7 days pre-start
+- Run 30-day & 60-day stay interviews to catch early churn risks`,
+      typescript: `// STAR Answer Outline — People Operations Case
+export const hrActionPlan = {
+  situation: "68-day time-to-fill and 18% 90-day attrition across 40 open roles",
+  task: "Standardize ATS screening, calibrate interviewers, and fix onboarding",
+  actions: [
+    "Introduce 48-hour SLA on Workday/Greenhouse feedback",
+    "Train hiring managers on bias-free structured rubrics",
+    "Launch 30/60/90-day onboarding buddy & pulse check-ins",
+  ],
+  expectedResult: "Time-to-fill < 36 days, 90-day retention >= 94%",
+};`,
+      cpp: `/* HR & Compliance Checklist
+ * [x] Standardized ATS Screening Criteria
+ * [x] Multi-State Payroll & Benefits Audit
+ * [ ] Hiring Manager Calibration Workshop
+ * [ ] 90-Day Retention Survey & KPI Dashboard
+ */`,
+    },
+    initialTranscript: [
+      {
+        speaker: "AI",
+        time: "00:10",
+        text: "Welcome! Walk me through how you would diagnose why time-to-fill jumped to 68 days, and how you get busy hiring managers aligned on structured scorecards.",
+      },
+      {
+        speaker: "Candidate",
+        time: "00:38",
+        text: "I start by pulling stage conversion metrics from our ATS to find the exact bottleneck, then run a 30-minute calibration session with each hiring manager.",
+      },
+      {
+        speaker: "AI",
+        time: "01:02",
+        text: "Great approach. How do you ensure early onboarding and employee relations support keep 90-day retention above 94%?",
+      },
+    ],
+    followUpProbes: [
+      "How do you handle a hiring manager who insists on bypassing structured scorecards for speed?",
+      "What KPIs do you track weekly in Workday or Greenhouse to prove Talent Acquisition ROI?",
+      "Tell me about a difficult Employee Relations or compensation negotiation you navigated.",
+    ],
+    edgeCases: [
+      { id: "sla", label: "48h interviewer feedback SLA", verified: true },
+      { id: "bias", label: "Structured bias-free rubric", verified: true },
+      { id: "payroll", label: "Pre-start payroll & compliance check", verified: false },
+      { id: "stay", label: "30/60/90-day retention check-ins", verified: true },
+    ],
+    rubric: [
+      { label: "STAR Structure & Clarity", score: 93 },
+      { label: "HRIS & Recruiting Metrics", score: 91 },
+      { label: "Stakeholder Empathy & Pushback", score: 89 },
+      { label: "Compliance & Retention Rigor", score: 92 },
+    ],
+    complexity: {
+      time: "36d Target",
+      space: "94% Retention",
+      verdict: "Strong People Ops",
+    },
+  },
 ];
 
 export interface CompanyBenchmark {
@@ -1016,3 +1159,183 @@ export const ANALYTICS_SKILL_GAPS = [
   { skill: "LLM Post-Training & Eval Harnesses", current: 84, target: 90, delta: "-6 to Frontier" },
   { skill: "DSA & Bar-Raiser Complexity Proofs", current: 93, target: 93, delta: "Bar Met" },
 ];
+
+export interface DomainRoadmapPack {
+  axes: string[];
+  benchmarks: Array<{ id: string; name: string; barNote: string; scores: number[] }>;
+  baseScores: number[];
+  milestones: Array<{
+    id: string;
+    track: string;
+    title: string;
+    deliverable: string;
+    impactBoost: number;
+    axisIndex: number;
+    defaultCompleted: boolean;
+    tags: string[];
+  }>;
+  skillGaps: Array<{ skill: string; current: number; target: number; delta: string }>;
+}
+
+export const DOMAIN_ROADMAP_PACKS: Record<string, DomainRoadmapPack> = {
+  "HR & People Operations": {
+    axes: [
+      "Talent Acquisition",
+      "HRIS & ATS",
+      "Employee Relations",
+      "Payroll & Compliance",
+      "Onboarding",
+      "People Analytics",
+    ],
+    benchmarks: [
+      { id: "tech-hr", name: "Top Tech HR", barNote: "Focus on fast scaling, Greenhouse/Workday & people metrics.", scores: [92, 90, 88, 89, 91, 86] },
+      { id: "enterprise", name: "Fortune 500", barNote: "Heavy focus on payroll compliance, SHRM standards & retention.", scores: [88, 92, 93, 95, 89, 85] },
+      { id: "startup", name: "High-Growth", barNote: "Full-cycle recruiting agility & culture onboarding.", scores: [94, 86, 89, 84, 93, 82] },
+    ],
+    baseScores: [80, 78, 76, 74, 81, 75],
+    milestones: [
+      {
+        id: "hr-1",
+        track: "Recruiting & ATS",
+        title: "Structured Interview Rubrics & Time-to-Fill Audit",
+        deliverable: "Standardize Greenhouse/Workday stage SLAs to cut hiring cycles by 25%+.",
+        impactBoost: 8,
+        axisIndex: 0,
+        defaultCompleted: true,
+        tags: ["Talent Acquisition", "ATS", "SLAs"],
+      },
+      {
+        id: "hr-2",
+        track: "HRIS & Compliance",
+        title: "Multi-State Payroll & Benefits Audit Checklist",
+        deliverable: "Verify 99.8%+ payroll filing accuracy and labor law documentation.",
+        impactBoost: 9,
+        axisIndex: 3,
+        defaultCompleted: false,
+        tags: ["Payroll Compliance", "Workday", "SHRM"],
+      },
+      {
+        id: "hr-3",
+        track: "Onboarding & Retention",
+        title: "30-60-90 Day Onboarding & Stay-Interview Playbook",
+        deliverable: "Launch structured check-ins lifting 90-day new-hire retention above 94%.",
+        impactBoost: 8,
+        axisIndex: 4,
+        defaultCompleted: true,
+        tags: ["Onboarding", "Retention", "Culture"],
+      },
+      {
+        id: "hr-4",
+        track: "People Analytics",
+        title: "Funnel Conversion & Attrition Cohort Dashboard",
+        deliverable: "Track offer acceptance rate, source quality, and department retention.",
+        impactBoost: 9,
+        axisIndex: 5,
+        defaultCompleted: false,
+        tags: ["People Analytics", "Dashboards", "KPIs"],
+      },
+    ],
+    skillGaps: [
+      { skill: "Full-Cycle Talent Acquisition & ATS", current: 93, target: 90, delta: "+3 above target" },
+      { skill: "Workday / HRIS Operations", current: 90, target: 88, delta: "+2 above target" },
+      { skill: "Payroll Compliance & Benefits", current: 82, target: 90, delta: "-8 to target" },
+      { skill: "People Analytics & Retention KPIs", current: 84, target: 88, delta: "-4 to target" },
+    ],
+  },
+  "Product Management": {
+    axes: [
+      "Product Strategy",
+      "A/B Testing",
+      "User Research",
+      "GTM Launches",
+      "Data & SQL",
+      "Leadership",
+    ],
+    benchmarks: [
+      { id: "plg", name: "Top SaaS PLG", barNote: "Strong focus on activation funnels, A/B experiments & retention.", scores: [92, 94, 88, 90, 89, 87] },
+      { id: "bigtech", name: "Big Tech APM", barNote: "Structured product sense, scale metrics & cross-functional clarity.", scores: [94, 91, 90, 88, 90, 92] },
+    ],
+    baseScores: [79, 77, 78, 75, 76, 80],
+    milestones: [
+      {
+        id: "pm-1",
+        track: "Product Strategy",
+        title: "End-to-End PRD & North Star Metric Spec",
+        deliverable: "Ship a clear problem statement, RICE prioritization & success metrics.",
+        impactBoost: 9,
+        axisIndex: 0,
+        defaultCompleted: true,
+        tags: ["PRD", "RICE", "Strategy"],
+      },
+      {
+        id: "pm-2",
+        track: "Experimentation",
+        title: "Onboarding Funnel A/B Experiment",
+        deliverable: "Design hypothesis, sample size, and retention lift analysis.",
+        impactBoost: 9,
+        axisIndex: 1,
+        defaultCompleted: false,
+        tags: ["A/B Testing", "SQL", "Activation"],
+      },
+      {
+        id: "pm-3",
+        track: "GTM & Pricing",
+        title: "Pricing & Packaging Launch Case Study",
+        deliverable: "Model tier upgrades and net dollar retention impact.",
+        impactBoost: 8,
+        axisIndex: 3,
+        defaultCompleted: true,
+        tags: ["GTM", "Pricing", "ARR"],
+      },
+    ],
+    skillGaps: [
+      { skill: "Product Roadmapping & PRDs", current: 92, target: 90, delta: "+2 above target" },
+      { skill: "A/B Experimentation & Funnel SQL", current: 88, target: 91, delta: "-3 to target" },
+      { skill: "Pricing, Packaging & Monetization", current: 81, target: 88, delta: "-7 to target" },
+      { skill: "Cross-Functional GTM Execution", current: 90, target: 89, delta: "Target Met" },
+    ],
+  },
+  "Finance & Consulting": {
+    axes: [
+      "DCF & LBO",
+      "M&A Diligence",
+      "GAAP / IFRS",
+      "Market Sizing",
+      "P&L Ownership",
+      "Exec Comms",
+    ],
+    benchmarks: [
+      { id: "ib", name: "Investment Banking", barNote: "Deep 3-statement, DCF, LBO & deal execution precision.", scores: [95, 93, 91, 86, 89, 88] },
+      { id: "mbb", name: "Strategy / MBB", barNote: "Structured market sizing, commercial diligence & C-suite clarity.", scores: [86, 90, 84, 95, 91, 94] },
+    ],
+    baseScores: [80, 77, 74, 78, 79, 80],
+    milestones: [
+      {
+        id: "fin-1",
+        track: "Valuation",
+        title: "3-Statement DCF & Sensitivity Model",
+        deliverable: "Build dynamic WACC and terminal multiple sensitivity tables.",
+        impactBoost: 9,
+        axisIndex: 0,
+        defaultCompleted: true,
+        tags: ["DCF", "LBO", "Valuation"],
+      },
+      {
+        id: "fin-2",
+        track: "Accounting",
+        title: "GAAP / IFRS Revenue Recognition Diligence",
+        deliverable: "Reconcile deferred revenue & working capital adjustments.",
+        impactBoost: 9,
+        axisIndex: 2,
+        defaultCompleted: false,
+        tags: ["GAAP", "IFRS", "Due Diligence"],
+      },
+    ],
+    skillGaps: [
+      { skill: "DCF & LBO Financial Modeling", current: 94, target: 92, delta: "+2 above target" },
+      { skill: "M&A Commercial Due Diligence", current: 89, target: 90, delta: "-1 to target" },
+      { skill: "GAAP / IFRS Accounting Standards", current: 81, target: 89, delta: "-8 to target" },
+      { skill: "Executive Deck & Market Sizing", current: 90, target: 90, delta: "Target Met" },
+    ],
+  },
+};

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
 import {
   AreaChart,
@@ -21,9 +21,14 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { ANALYTICS_TIMESERIES, ANALYTICS_SKILL_GAPS } from "@/data/hiringTrends";
+import {
+  ANALYTICS_TIMESERIES,
+  ANALYTICS_SKILL_GAPS,
+  DOMAIN_ROADMAP_PACKS,
+} from "@/data/hiringTrends";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
+import { useCareerStore } from "@/store/careerStore";
 
 function BlackGlassTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null;
@@ -41,22 +46,56 @@ function BlackGlassTooltip({ active, payload, label }: any) {
 }
 
 export default function AnalyticsPage() {
+  const { latestAnalysis, analysisHistory } = useCareerStore();
   const [timeframe, setTimeframe] = useState<"7D" | "30D" | "90D">("30D");
   const [mounted, setMounted] = useState(false);
-  const [badgeRole, setBadgeRole] = useState("Software & AI Engineer");
+  const [badgeRole, setBadgeRole] = useState(
+    () => latestAnalysis?.inferredRole || "Software & AI Engineer"
+  );
   const [copiedType, setCopiedType] = useState<"link" | "md" | null>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const series = ANALYTICS_TIMESERIES[timeframe];
+  useEffect(() => {
+    if (latestAnalysis?.inferredRole) {
+      setBadgeRole(latestAnalysis.inferredRole);
+    }
+  }, [latestAnalysis?.inferredRole]);
+
+  const latestScore = latestAnalysis?.matchScore ?? 96;
+  const activeDomain = latestAnalysis?.detectedDomain || "Software & AI Engineering";
+
+  // Blend latest scanned score into the final data point cleanly
+  const series = useMemo(() => {
+    const base = ANALYTICS_TIMESERIES[timeframe];
+    return base.map((pt, idx) =>
+      idx === base.length - 1 ? { ...pt, atsScore: latestScore } : pt
+    );
+  }, [timeframe, latestScore]);
+
+  const skillGaps = useMemo(() => {
+    if (latestAnalysis?.criteria?.length) {
+      return latestAnalysis.criteria.map((c) => {
+        const target = 90;
+        const diff = c.score - target;
+        return {
+          skill: c.label,
+          current: c.score,
+          target,
+          delta: diff >= 0 ? `+${diff} above target` : `${diff} to target`,
+        };
+      });
+    }
+    return DOMAIN_ROADMAP_PACKS[activeDomain]?.skillGaps ?? ANALYTICS_SKILL_GAPS;
+  }, [latestAnalysis, activeDomain]);
 
   const handleCopy = async (type: "link" | "md") => {
     const payload =
       type === "link"
         ? "https://hire-ready-ai-v2.vercel.app/analytics?verified=ready"
-        : `[![HireReady.AI Verified](https://img.shields.io/badge/HireReady.AI-96%25_Job_Ready-ff007f?style=for-the-badge)](https://hire-ready-ai-v2.vercel.app/)`;
+        : `[![HireReady.AI Verified](https://img.shields.io/badge/HireReady.AI-${latestScore}%25_Job_Ready-ff007f?style=for-the-badge)](https://hire-ready-ai-v2.vercel.app/)`;
     try {
       await navigator.clipboard.writeText(payload);
     } catch {
@@ -83,7 +122,7 @@ export default function AnalyticsPage() {
   <text x="48" y="55" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="22" font-weight="800">H</text>
   <text x="88" y="44" fill="#ffffff" font-family="sans-serif" font-size="18" font-weight="800">HireReady.AI · Verified Readiness Badge</text>
   <text x="88" y="66" fill="#D1D5DB" font-family="sans-serif" font-size="13">${badgeRole.replace(/[<>&]/g, "")}</text>
-  <text x="24" y="108" fill="#FF007F" font-family="monospace" font-size="14" font-weight="700">RESUME: 98%  |  INTERVIEW: 94%  |  TOP 2% COHORT</text>
+  <text x="24" y="108" fill="#FF007F" font-family="monospace" font-size="14" font-weight="700">RESUME: ${latestScore}%  |  INTERVIEW: 94%  |  TOP 2% COHORT</text>
 </svg>`;
     const blob = new Blob([svg], { type: "image/svg+xml" });
     const url = URL.createObjectURL(blob);
@@ -99,15 +138,22 @@ export default function AnalyticsPage() {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#FF007F] bg-[#FF007F]/10 border border-[#FF007F]/35 px-3 py-1 rounded-full">
-            <BarChart3 className="w-3.5 h-3.5" />
-            Readiness Score &amp; Progress
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#FF007F] bg-[#FF007F]/10 border border-[#FF007F]/35 px-3 py-1 rounded-full">
+              <BarChart3 className="w-3.5 h-3.5" />
+              Readiness Score &amp; Progress
+            </span>
+            <span className="text-[11px] font-semibold text-white bg-white/5 border border-white/15 px-3 py-1 rounded-full">
+              {activeDomain}
+            </span>
+          </div>
           <h1 className="mt-3 text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-display">
             Readiness Score &amp; Progress
           </h1>
           <p className="mt-1 text-sm text-[#9CA3AF]">
-            Track how your resume score and mock interviews improve over time, and export your verified badge.
+            {latestAnalysis
+              ? `Synced with your latest ${latestAnalysis.inferredRole} scan (${latestScore}% ATS fit).`
+              : "Track how your resume score and mock interviews improve over time, and export your verified badge."}
           </p>
         </div>
 
@@ -133,10 +179,35 @@ export default function AnalyticsPage() {
       {/* Top KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: "Overall Readiness", val: 94, suffix: "%", note: "+11% this month", accent: "text-[#FF007F]" },
-          { label: "Best Resume Score", val: 98, suffix: "%", note: "Matched target keywords", accent: "text-white" },
-          { label: "Mock Interview Pass", val: 92, suffix: "%", note: "12 / 13 practice rounds", accent: "text-[#EC4899]" },
-          { label: "Candidate Ranking", val: 2, prefix: "Top ", suffix: "%", note: "Ahead of peer average", accent: "text-[#E11D48]" },
+          {
+            label: "Overall Readiness",
+            val: Math.round((latestScore + 94) / 2),
+            suffix: "%",
+            note: activeDomain,
+            accent: "text-[#FF007F]",
+          },
+          {
+            label: "Latest Resume Score",
+            val: latestScore,
+            suffix: "%",
+            note: latestAnalysis ? "From latest Resume Matcher run" : "Matched target keywords",
+            accent: "text-white",
+          },
+          {
+            label: "Mock Interview Pass",
+            val: 92,
+            suffix: "%",
+            note: "12 / 13 practice rounds",
+            accent: "text-[#EC4899]",
+          },
+          {
+            label: "Scans Completed",
+            val: Math.max(1, analysisHistory.length),
+            prefix: "",
+            suffix: " Saved",
+            note: "Stored in local workspace",
+            accent: "text-[#E11D48]",
+          },
         ].map((kpi, idx) => (
           <SpotlightCard key={kpi.label} delay={idx * 0.05} className="p-5">
             <p className="text-[11px] font-mono uppercase tracking-widest text-[#9CA3AF]">
@@ -150,7 +221,7 @@ export default function AnalyticsPage() {
                 className={`text-3xl font-black font-display ${kpi.accent}`}
               />
             </div>
-            <p className="mt-1.5 text-xs text-[#D1D5DB]">{kpi.note}</p>
+            <p className="mt-1.5 text-xs text-[#D1D5DB] truncate">{kpi.note}</p>
           </SpotlightCard>
         ))}
       </div>
@@ -260,7 +331,7 @@ export default function AnalyticsPage() {
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-center font-mono">
                 <div>
                   <p className="text-[10px] text-[#9CA3AF]">RESUME</p>
-                  <p className="text-xs font-bold text-[#FF007F]">98%</p>
+                  <p className="text-xs font-bold text-[#FF007F]">{latestScore}%</p>
                 </div>
                 <div>
                   <p className="text-[10px] text-[#9CA3AF]">INTERVIEW</p>
@@ -334,7 +405,7 @@ export default function AnalyticsPage() {
         <div className="mb-5">
           <h2 className="text-lg font-bold text-white font-display flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#FF007F]" />
-            Skill Strength vs Hiring Target
+            Skill Strength vs Hiring Target ({activeDomain})
           </h2>
           <p className="text-xs text-[#9CA3AF]">
             Pink bar shows your current score; the white line marks what top companies look for.
@@ -342,7 +413,7 @@ export default function AnalyticsPage() {
         </div>
 
         <div className="space-y-4">
-          {ANALYTICS_SKILL_GAPS.map((row) => (
+          {skillGaps.map((row) => (
             <div key={row.skill} className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-white font-semibold">{row.skill}</span>

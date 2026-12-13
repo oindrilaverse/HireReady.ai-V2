@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   Compass,
@@ -15,50 +15,76 @@ import {
   RADAR_AXES,
   COMPANY_BENCHMARKS,
   ROADMAP_MILESTONES,
+  DOMAIN_ROADMAP_PACKS,
 } from "@/data/hiringTrends";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
-
-const TRACK_FILTERS = [
-  "All Tracks",
-  "AI Infrastructure",
-  "Large-Scale Distributed Systems",
-  "Agentic AI Systems",
-  "LLM Post-Training & Evals",
-] as const;
-
-const TRACK_FRIENDLY_LABELS: Record<string, string> = {
-  "All Tracks": "All Focus Areas",
-  "AI Infrastructure": "AI Speed & GPUs",
-  "Large-Scale Distributed Systems": "Backend & Scaling",
-  "Agentic AI Systems": "AI Agents & Tools",
-  "LLM Post-Training & Evals": "Model Testing & Quality",
-};
+import { useCareerStore } from "@/store/careerStore";
 
 const BASE_USER_SCORES = [76, 78, 75, 72, 81, 80];
 
 export default function RoadmapPage() {
-  const [selectedCompanyId, setSelectedCompanyId] = useState<
-    "openai" | "google" | "anthropic" | "meta"
-  >("openai");
-  const [activeTrack, setActiveTrack] = useState<string>("All Tracks");
-  const [completedIds, setCompletedIds] = useState<string[]>(
-    ROADMAP_MILESTONES.filter((m) => m.defaultCompleted).map((m) => m.id)
+  const { latestAnalysis } = useCareerStore();
+  const activeDomain = latestAnalysis?.detectedDomain || "Software & AI Engineering";
+  const domainPack = DOMAIN_ROADMAP_PACKS[activeDomain] ?? null;
+
+  const axes = domainPack ? domainPack.axes : [...RADAR_AXES];
+  const benchmarks = domainPack ? domainPack.benchmarks : COMPANY_BENCHMARKS;
+  const baseScores = domainPack ? domainPack.baseScores : BASE_USER_SCORES;
+  const milestones = useMemo(
+    () =>
+      domainPack
+        ? domainPack.milestones
+        : ROADMAP_MILESTONES.map((m) => ({
+            id: m.id,
+            track: m.track,
+            title: m.title,
+            deliverable: m.deliverable,
+            impactBoost: m.impactBoost,
+            axisIndex: m.axisIndex,
+            defaultCompleted: m.defaultCompleted,
+            tags: m.tags,
+          })),
+    [domainPack]
+  );
+
+  const [selectedBenchId, setSelectedBenchId] = useState<string>(benchmarks[0].id);
+  const [activeTrack, setActiveTrack] = useState<string>("All");
+  const [completedIds, setCompletedIds] = useState<string[]>(() =>
+    milestones.filter((m) => m.defaultCompleted).map((m) => m.id)
   );
   const [hoveredAxis, setHoveredAxis] = useState<number | null>(null);
 
+  useEffect(() => {
+    setSelectedBenchId(benchmarks[0].id);
+    setActiveTrack("All");
+    setCompletedIds(milestones.filter((m) => m.defaultCompleted).map((m) => m.id));
+  }, [activeDomain, benchmarks, milestones]);
+
   const selectedBenchmark =
-    COMPANY_BENCHMARKS.find((b) => b.id === selectedCompanyId) ?? COMPANY_BENCHMARKS[0];
+    benchmarks.find((b) => b.id === selectedBenchId) ?? benchmarks[0];
+
+  const trackOptions = useMemo(
+    () => ["All", ...Array.from(new Set(milestones.map((m) => m.track)))],
+    [milestones]
+  );
 
   const userScores = useMemo(() => {
-    const scores = [...BASE_USER_SCORES];
-    ROADMAP_MILESTONES.forEach((m) => {
-      if (completedIds.includes(m.id)) {
+    const scores = [...baseScores];
+    // Blend latest workspace score subtly into baseline
+    if (latestAnalysis?.matchScore) {
+      const boost = Math.round((latestAnalysis.matchScore - 80) * 0.25);
+      for (let i = 0; i < scores.length; i++) {
+        scores[i] = Math.min(96, Math.max(60, scores[i] + boost));
+      }
+    }
+    milestones.forEach((m) => {
+      if (completedIds.includes(m.id) && m.axisIndex < scores.length) {
         scores[m.axisIndex] = Math.min(98, scores[m.axisIndex] + m.impactBoost * 1.4);
       }
     });
     return scores.map((s) => Math.round(s));
-  }, [completedIds]);
+  }, [baseScores, milestones, completedIds, latestAnalysis?.matchScore]);
 
   const toggleMilestone = (id: string) => {
     setCompletedIds((prev) =>
@@ -67,9 +93,9 @@ export default function RoadmapPage() {
   };
 
   const filteredMilestones =
-    activeTrack === "All Tracks"
-      ? ROADMAP_MILESTONES
-      : ROADMAP_MILESTONES.filter((m) => m.track === activeTrack);
+    activeTrack === "All"
+      ? milestones
+      : milestones.filter((m) => m.track === activeTrack);
 
   const size = 340;
   const center = size / 2;
@@ -77,7 +103,7 @@ export default function RoadmapPage() {
   const levels = [0.25, 0.5, 0.75, 1];
 
   const getPoint = (axisIdx: number, pct: number) => {
-    const angle = (Math.PI * 2 * axisIdx) / RADAR_AXES.length - Math.PI / 2;
+    const angle = (Math.PI * 2 * axisIdx) / axes.length - Math.PI / 2;
     const r = (pct / 100) * maxRadius;
     return {
       x: center + r * Math.cos(angle),
@@ -104,27 +130,34 @@ export default function RoadmapPage() {
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-8">
         <div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#FF007F] bg-[#FF007F]/10 border border-[#FF007F]/35 px-3 py-1 rounded-full">
-            <Compass className="w-3.5 h-3.5" />
-            Career Skill Roadmap
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#FF007F] bg-[#FF007F]/10 border border-[#FF007F]/35 px-3 py-1 rounded-full">
+              <Compass className="w-3.5 h-3.5" />
+              Career Skill Roadmap
+            </span>
+            <span className="text-[11px] font-semibold text-white bg-white/5 border border-white/15 px-3 py-1 rounded-full">
+              {activeDomain}
+            </span>
+          </div>
           <h1 className="mt-3 text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-display">
-            Skill Roadmap &amp; Company Targets
+            Skill Roadmap &amp; Target Benchmarks
           </h1>
           <p className="mt-1 text-sm text-[#9CA3AF] max-w-2xl">
-            See how your skills stack up against top tech companies and check off high-impact projects.
+            {latestAnalysis
+              ? `Tailored to your latest ${latestAnalysis.inferredRole} scan (${latestAnalysis.matchScore}% match).`
+              : "See how your skills compare against top hiring standards and check off key action steps."}
           </p>
         </div>
 
-        {/* Company Target Selector */}
+        {/* Target Benchmark Selector */}
         <div className="flex flex-wrap items-center gap-2">
-          {COMPANY_BENCHMARKS.map((comp) => (
+          {benchmarks.map((comp) => (
             <button
               key={comp.id}
               type="button"
-              onClick={() => setSelectedCompanyId(comp.id)}
+              onClick={() => setSelectedBenchId(comp.id)}
               className={`px-4 py-2 rounded-full text-xs font-bold border transition-all cursor-pointer ${
-                selectedCompanyId === comp.id
+                selectedBenchId === comp.id
                   ? "bg-gradient-to-r from-[#FF007F] to-[#E11D48] border-white/20 text-white shadow-[0_0_22px_rgba(255,0,127,0.4)]"
                   : "bg-black/85 border-white/10 text-[#9CA3AF] hover:text-white"
               }`}
@@ -147,7 +180,6 @@ export default function RoadmapPage() {
               <p className="text-xs text-[#9CA3AF] mt-0.5">{selectedBenchmark.barNote}</p>
             </div>
 
-            {/* Legend */}
             <div className="flex items-center gap-5 text-xs mb-2">
               <span className="inline-flex items-center gap-2 text-white font-semibold">
                 <span className="w-3 h-3 rounded-sm bg-[#FF007F]/70 border border-[#FF007F]" />
@@ -159,7 +191,6 @@ export default function RoadmapPage() {
               </span>
             </div>
 
-            {/* SVG Radar Chart — Strictly Hot Pink & Crimson Red */}
             <div className="w-full flex justify-center">
               <svg
                 viewBox={`0 0 ${size} ${size}`}
@@ -170,14 +201,14 @@ export default function RoadmapPage() {
                 {levels.map((lvl) => (
                   <polygon
                     key={lvl}
-                    points={toPolygonPoints(RADAR_AXES.map(() => lvl * 100))}
+                    points={toPolygonPoints(axes.map(() => lvl * 100))}
                     fill="none"
                     stroke="rgba(255,255,255,0.09)"
                     strokeWidth="1"
                   />
                 ))}
 
-                {RADAR_AXES.map((axis, i) => {
+                {axes.map((axis, i) => {
                   const outer = getPoint(i, 100);
                   const labelPt = getPoint(i, 122);
                   return (
@@ -203,7 +234,6 @@ export default function RoadmapPage() {
                   );
                 })}
 
-                {/* Company Target Polygon (Crimson Red Dashed) */}
                 <motion.polygon
                   initial={{ points: toPolygonPoints(selectedBenchmark.scores) }}
                   animate={{ points: toPolygonPoints(selectedBenchmark.scores) }}
@@ -214,7 +244,6 @@ export default function RoadmapPage() {
                   strokeDasharray="4 3"
                 />
 
-                {/* User Polygon (Hot Pink) */}
                 <motion.polygon
                   initial={{ points: toPolygonPoints(userScores) }}
                   animate={{ points: toPolygonPoints(userScores) }}
@@ -228,7 +257,7 @@ export default function RoadmapPage() {
                   const pt = getPoint(i, score);
                   return (
                     <circle
-                      key={RADAR_AXES[i]}
+                      key={axes[i] ?? i}
                       cx={pt.x}
                       cy={pt.y}
                       r={hoveredAxis === i ? 6 : 4}
@@ -247,7 +276,7 @@ export default function RoadmapPage() {
             <div className="mt-2 p-3 rounded-xl bg-black/90 border border-white/10 text-xs flex items-center justify-between">
               {hoveredAxis !== null ? (
                 <>
-                  <span className="text-white font-semibold">{RADAR_AXES[hoveredAxis]}</span>
+                  <span className="text-white font-semibold">{axes[hoveredAxis]}</span>
                   <span className="font-mono">
                     <span className="text-[#FF007F] font-bold">{userScores[hoveredAxis]}</span>
                     <span className="text-[#9CA3AF]"> vs </span>
@@ -267,7 +296,6 @@ export default function RoadmapPage() {
             </div>
           </SpotlightCard>
 
-          {/* Job-Ready Certificate Card */}
           <SpotlightCard className="p-6">
             <div className="flex items-center justify-between mb-4">
               <span className="text-[11px] font-mono uppercase tracking-widest text-[#EC4899]">
@@ -290,7 +318,7 @@ export default function RoadmapPage() {
                       Job-Ready Certificate
                     </h3>
                     <p className="text-xs text-[#D1D5DB]">
-                      Target: {selectedBenchmark.name} Roles
+                      {latestAnalysis?.inferredRole || `${selectedBenchmark.name} Track`}
                     </p>
                   </div>
                 </div>
@@ -308,7 +336,7 @@ export default function RoadmapPage() {
                 <div>
                   <span className="text-[#9CA3AF] text-[10px] uppercase">Steps Completed</span>
                   <p className="font-mono font-bold text-white">
-                    {completedIds.length} / {ROADMAP_MILESTONES.length} Done
+                    {completedIds.length} / {milestones.length} Done
                   </p>
                 </div>
                 <div>
@@ -328,19 +356,19 @@ export default function RoadmapPage() {
             <div>
               <h2 className="text-lg font-bold text-white font-display flex items-center gap-2">
                 <Layers className="w-4 h-4 text-[#FF007F]" />
-                Recommended Skill Steps
+                Recommended Action Checklist
               </h2>
               <p className="text-xs text-[#9CA3AF] mt-0.5">
-                Check off completed projects to watch your skill radar and certificate update live.
+                Check off completed steps to watch your skill radar and certificate update live.
               </p>
             </div>
             <span className="text-xs font-mono text-[#FF007F] font-bold">
-              {completedIds.length}/{ROADMAP_MILESTONES.length} Completed
+              {completedIds.length}/{milestones.length} Completed
             </span>
           </div>
 
           <div className="flex flex-wrap gap-2 mb-6">
-            {TRACK_FILTERS.map((track) => (
+            {trackOptions.map((track) => (
               <button
                 key={track}
                 type="button"
@@ -351,7 +379,7 @@ export default function RoadmapPage() {
                     : "bg-white/[0.03] border-white/10 text-[#9CA3AF] hover:text-white"
                 }`}
               >
-                {TRACK_FRIENDLY_LABELS[track] ?? track}
+                {track === "All" ? "All Steps" : track}
               </button>
             ))}
           </div>
@@ -381,10 +409,10 @@ export default function RoadmapPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                       <span className="text-[10px] font-mono uppercase tracking-widest text-[#EC4899]">
-                        {TRACK_FRIENDLY_LABELS[ms.track] ?? ms.track}
+                        {ms.track}
                       </span>
                       <span className="text-[11px] font-mono font-bold text-[#FF007F]">
-                        +{ms.impactBoost} {RADAR_AXES[ms.axisIndex]}
+                        +{ms.impactBoost} {axes[ms.axisIndex] ?? "Skill"}
                       </span>
                     </div>
 
@@ -412,7 +440,7 @@ export default function RoadmapPage() {
           <div className="mt-6 pt-4 border-t border-white/10 flex items-center justify-between text-xs text-[#9CA3AF]">
             <span className="flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[#FF007F]" />
-              Clear steps tailored for modern engineering &amp; AI hiring bars
+              Synced with your Resume Matcher domain ({activeDomain})
             </span>
           </div>
         </SpotlightCard>

@@ -142,9 +142,9 @@ export function createClient() {
               () =>
                 resolve({
                   data: { user: null, session: null },
-                  error: { message: "Authentication timed out after 8s. Please try again." },
+                  error: { message: "Authentication timed out after 6s. Please try again." },
                 }),
-              8000
+              6000
             )
           );
           try {
@@ -169,9 +169,9 @@ export function createClient() {
               () =>
                 resolve({
                   data: { user: null, session: null },
-                  error: { message: "Sign-in request timed out after 8s. Please try again." },
+                  error: { message: "Sign-in request timed out after 6s. Please try again." },
                 }),
-              8000
+              6000
             )
           );
           try {
