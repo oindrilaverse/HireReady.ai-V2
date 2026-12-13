@@ -1,19 +1,18 @@
 "use client";
 
-import { useState, useEffect } from 'react';
-import { createClient } from '@/utils/supabase/client';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
-import { motion } from 'framer-motion';
-import { Mail, Lock, User, ArrowRight, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { BackgroundNet } from '@/components/layout/BackgroundNet';
-
-import { API_URL } from '@/lib/utils';
+import { useState, useEffect } from "react";
+import { createClient } from "@/utils/supabase/client";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import { Mail, Lock, User, ArrowRight, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
+import { BackgroundNet } from "@/components/layout/BackgroundNet";
+import { API_URL, getSiteUrl } from "@/lib/utils";
 
 export default function SignupPage() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -21,10 +20,9 @@ export default function SignupPage() {
   const router = useRouter();
   const supabase = createClient();
 
-  // Prefetch analyzer and login pages to make post-signup transitions instant
   useEffect(() => {
-    router.prefetch('/analyzer');
-    router.prefetch('/login');
+    router.prefetch("/workspace");
+    router.prefetch("/login");
   }, [router]);
 
   const handleSignup = async (e: React.FormEvent) => {
@@ -33,69 +31,70 @@ export default function SignupPage() {
     setError(null);
 
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            full_name: fullName,
+      const timeoutGuard = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Signup request timed out (8s). Please try again.")), 8000)
+      );
+
+      const { data, error: signUpError } = (await Promise.race([
+        supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            emailRedirectTo: `${getSiteUrl()}/workspace`,
+            data: {
+              full_name: fullName.trim(),
+            },
           },
-        },
-      });
+        }),
+        timeoutGuard,
+      ])) as any;
 
-      if (error) throw error;
+      if (signUpError) throw signUpError;
 
-      if (data.user) {
-        // Sync with our backend
-        const apiUrl = API_URL;
-        await fetch(`${apiUrl}/users/sync`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+      if (data?.user) {
+        // Non-blocking backend sync with 3.5s cap so slow Render cold-starts never hang signup
+        const controller = new AbortController();
+        const syncTimer = setTimeout(() => controller.abort(), 3500);
+        fetch(`${API_URL}/users/sync`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             authId: data.user.id,
             email: data.user.email,
-            name: fullName,
+            name: fullName.trim(),
           }),
-        });
+        })
+          .catch(() => {})
+          .finally(() => clearTimeout(syncTimer));
 
-        // Check if session is already active (email confirmation is off)
         if (data.session) {
           setIsAutoLoggedIn(true);
           setSuccess(true);
-          setTimeout(() => {
-            router.push('/analyzer');
-          }, 1500);
+          setTimeout(() => router.push("/workspace"), 1000);
           return;
         }
 
-        // Email confirmation is on, or session was not returned.
-        // Let's attempt automatic login using the typed credentials
         try {
           const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-            email,
+            email: email.trim(),
             password,
           });
-
-          if (!signInError && signInData.session) {
+          if (!signInError && signInData?.session) {
             setIsAutoLoggedIn(true);
             setSuccess(true);
-            setTimeout(() => {
-              router.push('/analyzer');
-            }, 1500);
+            setTimeout(() => router.push("/workspace"), 1000);
             return;
           }
-        } catch (signInErr) {
-          console.warn("Automatic sign-in failed:", signInErr);
+        } catch {
+          // Email verification required
         }
 
-        // Fallback if auto sign-in failed (email confirmation is actually required)
         setSuccess(true);
-        setTimeout(() => {
-          router.push('/login');
-        }, 3000);
+        setTimeout(() => router.push("/login"), 2400);
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to create account');
+      setError(err?.message || "Failed to create account. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -103,12 +102,12 @@ export default function SignupPage() {
 
   if (success) {
     return (
-      <div className="min-h-screen bg-[#040406] flex items-center justify-center p-6 relative">
+      <div className="min-h-screen bg-[#050508]/80 flex items-center justify-center p-6 relative">
         <BackgroundNet />
-        <motion.div 
-          initial={{ opacity: 0, scale: 0.9 }}
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="max-w-md w-full text-center glass p-10 rounded-3xl border border-[#ff007f]/20"
+          className="max-w-md w-full text-center glass-heavy p-10 rounded-3xl border border-[#ff007f]/30"
         >
           <div className="w-20 h-20 bg-[#ff007f]/20 rounded-full flex items-center justify-center mx-auto mb-6">
             <CheckCircle2 className="w-10 h-10 text-[#ff007f]" />
@@ -116,9 +115,9 @@ export default function SignupPage() {
           <h1 className="text-3xl font-bold text-white mb-4 font-display">
             {isAutoLoggedIn ? "Welcome to HireReady.AI!" : "Account Created!"}
           </h1>
-          <p className="text-zinc-400 mb-8">
-            {isAutoLoggedIn 
-              ? "Logging you in automatically..." 
+          <p className="text-[#CBD5E1] mb-8 text-sm">
+            {isAutoLoggedIn
+              ? "Opening your AI Workspace..."
               : "Check your email to verify your account. Redirecting to login..."}
           </p>
           <Loader2 className="w-6 h-6 animate-spin text-[#ff007f] mx-auto" />
@@ -128,31 +127,40 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#040406] flex items-center justify-center p-6 relative overflow-hidden font-sans">
+    <div className="min-h-screen bg-[#050508]/80 flex items-center justify-center p-6 relative overflow-hidden font-sans">
       <BackgroundNet />
 
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
+      <motion.div
+        initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md relative z-10"
       >
         <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-2 text-2xl font-bold tracking-tighter mb-4 font-display">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-2xl font-bold tracking-tighter mb-4 font-display"
+          >
             <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-[#ff007f] to-[#a855f7] flex items-center justify-center border border-white/10 shadow-[0_0_15px_rgba(255,0,127,0.4)]">
               <span className="text-white text-lg font-extrabold">H</span>
             </div>
-            <span className="text-white">HireReady<span className="text-[#ff007f]">.AI</span></span>
+            <span className="text-white">
+              HireReady<span className="text-[#ff007f]">.AI</span>
+            </span>
           </Link>
           <h1 className="text-3xl font-extrabold text-white font-display">Join HireReady</h1>
-          <p className="text-zinc-400 mt-2">Start your journey to a better career today</p>
+          <p className="text-[#94A3B8] mt-2 text-sm">
+            Unlock universal ATS telemetry &amp; 2026–2030 hiring benchmarks
+          </p>
         </div>
 
-        <div className="glass rounded-3xl p-8 border border-white/5">
+        <div className="glass-heavy rounded-3xl p-8 border border-white/10">
           <form onSubmit={handleSignup} className="space-y-5">
             <div>
-              <label htmlFor="fullName" className="block text-sm font-medium text-zinc-300 mb-2">Full Name</label>
+              <label htmlFor="fullName" className="block text-sm font-medium text-[#CBD5E1] mb-2">
+                Full Name
+              </label>
               <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#94A3B8]" />
                 <input
                   id="fullName"
                   name="name"
@@ -161,16 +169,18 @@ export default function SignupPage() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   required
-                  className="w-full bg-[#0c0c0c]/60 border border-white/5 rounded-xl py-3 pl-11 pr-4 text-white focus:ring-2 focus:ring-[#ff007f]/30 focus:border-[#ff007f] outline-none transition-all"
-                  placeholder="John Doe"
+                  className="w-full bg-[#050508]/80 border border-white/10 rounded-xl py-3 pl-11 pr-4 text-white focus:ring-2 focus:ring-[#ff007f]/30 focus:border-[#ff007f] outline-none transition-all"
+                  placeholder="Aarav Sharma"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-zinc-300 mb-2">Email Address</label>
+              <label htmlFor="email" className="block text-sm font-medium text-[#CBD5E1] mb-2">
+                Email Address
+              </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#94A3B8]" />
                 <input
                   id="email"
                   name="email"
@@ -179,16 +189,18 @@ export default function SignupPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  className="w-full bg-[#0c0c0c]/60 border border-white/5 rounded-xl py-3 pl-11 pr-4 text-white focus:ring-2 focus:ring-[#ff007f]/30 focus:border-[#ff007f] outline-none transition-all"
+                  className="w-full bg-[#050508]/80 border border-white/10 rounded-xl py-3 pl-11 pr-4 text-white focus:ring-2 focus:ring-[#ff007f]/30 focus:border-[#ff007f] outline-none transition-all"
                   placeholder="name@example.com"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-zinc-300 mb-2">Password</label>
+              <label htmlFor="password" className="block text-sm font-medium text-[#CBD5E1] mb-2">
+                Password
+              </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#94A3B8]" />
                 <input
                   id="password"
                   name="password"
@@ -197,7 +209,7 @@ export default function SignupPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  className="w-full bg-[#0c0c0c]/60 border border-white/5 rounded-xl py-3 pl-11 pr-4 text-white focus:ring-2 focus:ring-[#ff007f]/30 focus:border-[#ff007f] outline-none transition-all"
+                  className="w-full bg-[#050508]/80 border border-white/10 rounded-xl py-3 pl-11 pr-4 text-white focus:ring-2 focus:ring-[#ff007f]/30 focus:border-[#ff007f] outline-none transition-all"
                   placeholder="Minimum 6 characters"
                   minLength={6}
                 />
@@ -205,10 +217,10 @@ export default function SignupPage() {
             </div>
 
             {error && (
-              <motion.div 
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                className="bg-[#ef4444]/10 border border-[#ef4444]/20 rounded-xl p-3 flex items-center gap-2 text-red-400 text-sm"
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="bg-[#F43F5E]/15 border border-[#F43F5E]/35 rounded-xl p-3 flex items-center gap-2 text-[#F43F5E] text-xs font-medium"
               >
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
@@ -218,20 +230,22 @@ export default function SignupPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-primary hover:bg-[#ff007f]/95 text-white font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed btn-hover shadow-[0_0_20px_rgba(255,0,127,0.4)]"
+              className="w-full bg-gradient-to-r from-[#ff007f] to-[#a855f7] text-white font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed btn-hover shadow-[0_0_24px_rgba(255,0,127,0.4)] cursor-pointer"
             >
               {loading ? (
                 <Loader2 className="w-5 h-5 animate-spin" />
               ) : (
-                <>Create Account <ArrowRight className="w-5 h-5" /></>
+                <>
+                  Create Account <ArrowRight className="w-5 h-5" />
+                </>
               )}
             </button>
           </form>
 
-          <div className="mt-8 pt-6 border-t border-white/5 text-center">
-            <p className="text-zinc-400 text-sm">
-              Already have an account?{' '}
-              <Link href="/login" className="text-[#ff007f] font-semibold hover:text-[#ff007f]/85 transition-colors">
+          <div className="mt-7 pt-5 border-t border-white/10 text-center">
+            <p className="text-[#94A3B8] text-sm">
+              Already have an account?{" "}
+              <Link href="/login" className="text-[#ff007f] font-semibold hover:text-[#EC4899]">
                 Sign In
               </Link>
             </p>
