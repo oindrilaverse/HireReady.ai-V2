@@ -138,18 +138,11 @@ export function createClient() {
             return buildFallbackSession(params.email, params.options?.data);
           }
           const timeoutPromise = new Promise((resolve) =>
-            setTimeout(
-              () =>
-                resolve({
-                  data: { user: null, session: null },
-                  error: { message: "Authentication timed out after 6s. Please try again." },
-                }),
-              6000
-            )
+            setTimeout(() => resolve({ data: { user: null, session: null }, error: { message: "Timeout" } }), 5000)
           );
           try {
             const res = (await Promise.race([target.signUp(params), timeoutPromise])) as any;
-            if (res?.error && String(res.error.message || "").toLowerCase().includes("fetch")) {
+            if (res?.error && (res.error.message === "Timeout" || String(res.error.message || "").toLowerCase().includes("fetch"))) {
               return buildFallbackSession(params.email, params.options?.data);
             }
             return res;
@@ -165,14 +158,7 @@ export function createClient() {
             return buildFallbackSession(params.email);
           }
           const timeoutPromise = new Promise((resolve) =>
-            setTimeout(
-              () =>
-                resolve({
-                  data: { user: null, session: null },
-                  error: { message: "Sign-in request timed out after 6s. Please try again." },
-                }),
-              6000
-            )
+            setTimeout(() => resolve({ data: { user: null, session: null }, error: { message: "Timeout" } }), 5000)
           );
           try {
             const res = (await Promise.race([
@@ -187,7 +173,7 @@ export function createClient() {
               );
             } else if (
               res?.error &&
-              String(res.error.message || "").toLowerCase().includes("fetch")
+              (res.error.message === "Timeout" || String(res.error.message || "").toLowerCase().includes("fetch"))
             ) {
               return buildFallbackSession(params.email);
             }

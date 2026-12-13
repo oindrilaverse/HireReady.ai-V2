@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   Mic,
   MicOff,
+  Volume2,
+  VolumeX,
   Play,
   Terminal,
   ChevronDown,
@@ -34,9 +36,9 @@ export default function InterviewArenaPage() {
   const [transcript, setTranscript] = useState(persona.initialTranscript);
   const [userInput, setUserInput] = useState("");
   const [isListening, setIsListening] = useState(false);
-  const [interimSpeech, setInterimSpeech] = useState("");
+  const [voiceRepliesEnabled, setVoiceRepliesEnabled] = useState(true);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
-  const [aiSpeaking, setAiSpeaking] = useState(true);
+  const [aiSpeaking, setAiSpeaking] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(true);
   const [isRunning, setIsRunning] = useState(false);
   const [terminalOutput, setTerminalOutput] = useState<string[]>([
@@ -46,6 +48,9 @@ export default function InterviewArenaPage() {
   const [elapsedSec, setElapsedSec] = useState(142);
 
   const recognitionRef = useRef<any>(null);
+  const isRecordingRef = useRef(false);
+  const accumulatedTranscriptRef = useRef("");
+  const answerInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -56,10 +61,14 @@ export default function InterviewArenaPage() {
 
   useEffect(() => {
     return () => {
+      isRecordingRef.current = false;
       try {
         recognitionRef.current?.stop?.();
       } catch {
         // ignore cleanup error
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
       }
     };
   }, []);
@@ -72,17 +81,61 @@ export default function InterviewArenaPage() {
     return `${m}:${s}`;
   };
 
+  const speakAloud = (text: string, forceEnabled = voiceRepliesEnabled) => {
+    if (!forceEnabled) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 1.02;
+      utterance.pitch = 1.0;
+      const voices = window.speechSynthesis.getVoices();
+      const englishVoice =
+        voices.find((v) => v.lang.startsWith("en") && v.name.includes("Natural")) ||
+        voices.find((v) => v.lang.startsWith("en"));
+      if (englishVoice) utterance.voice = englishVoice;
+
+      utterance.onstart = () => setAiSpeaking(true);
+      utterance.onend = () => setAiSpeaking(false);
+      utterance.onerror = () => setAiSpeaking(false);
+
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      setAiSpeaking(false);
+    }
+  };
+
+  const toggleVoiceReplies = () => {
+    setVoiceRepliesEnabled((prev) => {
+      const next = !prev;
+      if (!next && typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        setAiSpeaking(false);
+      } else if (next) {
+        const lastAi = [...transcript].reverse().find((t) => t.speaker === "AI");
+        if (lastAi) speakAloud(lastAi.text, true);
+      }
+      return next;
+    });
+  };
+
   const switchPersona = (idx: number) => {
     const next = INTERVIEW_PERSONAS[idx];
+    const defaultTab: "python" | "typescript" | "cpp" =
+      next.mode === "hr" ? "typescript" : "python";
     setPersonaIdx(idx);
-    setCode(next.starterCode[language]);
+    setLanguage(defaultTab);
+    setCode(next.starterCode[defaultTab]);
     setTranscript(next.initialTranscript);
     setEdgeCases(next.edgeCases);
-    setAiSpeaking(true);
     setTerminalOutput([
       `[interviewer] Connected to ${next.name} (${next.title})`,
       `[topic] ${next.problemTitle}`,
     ]);
+    const lastAi = [...next.initialTranscript].reverse().find((t) => t.speaker === "AI");
+    if (lastAi && voiceRepliesEnabled) {
+      speakAloud(lastAi.text, true);
+    }
   };
 
   const switchLanguage = (lang: "python" | "typescript" | "cpp") => {
@@ -120,36 +173,108 @@ export default function InterviewArenaPage() {
     if (!text) return;
     const timestamp = formatTimer(elapsedSec);
     setTranscript((prev) => [...prev, { speaker: "Candidate", time: timestamp, text }]);
-    if (!textToSend) setUserInput("");
-    setAiSpeaking(true);
+    setUserInput("");
+    accumulatedTranscriptRef.current = "";
 
-    // Fast context-aware AI response (<400ms)
     setTimeout(() => {
       const probe = buildContextualFollowUp(text);
+      const reply = `Strong answer. Follow-up: ${probe}`;
       setTranscript((prev) => [
         ...prev,
         {
           speaker: "AI",
           time: formatTimer(elapsedSec + 1),
-          text: `Strong answer. Follow-up: ${probe}`,
+          text: reply,
         },
       ]);
+      speakAloud(reply);
     }, 350);
   };
 
-  const toggleVoiceCapture = () => {
-    if (isListening) {
+  const startRecognitionSession = (SpeechRec: any) => {
+    const recognition = new SpeechRec();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = "en-US";
+
+    recognition.onstart = () => {
+      setIsListening(true);
+      setVoiceNote("Listening... speak naturally, then click Stop & Send Answer.");
+    };
+
+    recognition.onresult = (event: any) => {
+      let sessionFinal = "";
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i][0]?.transcript || "";
+        if (event.results[i].isFinal) {
+          sessionFinal += piece.trim() + " ";
+        } else {
+          interim += piece;
+        }
+      }
+      if (sessionFinal) {
+        accumulatedTranscriptRef.current = `${accumulatedTranscriptRef.current} ${sessionFinal}`.trim();
+      }
+      const combined = `${accumulatedTranscriptRef.current} ${interim}`.trim();
+      if (combined) {
+        setUserInput(combined);
+      }
+    };
+
+    recognition.onerror = (ev: any) => {
+      if (ev?.error === "not-allowed" || ev?.error === "service-not-allowed") {
+        isRecordingRef.current = false;
+        setIsListening(false);
+        setVoiceNote("Microphone permission denied — type your answer below.");
+        answerInputRef.current?.focus();
+      } else if (ev?.error === "no-speech") {
+        // Ignore transient silence so continuous mode restarts smoothly
+      } else {
+        isRecordingRef.current = false;
+        setIsListening(false);
+        setVoiceNote("Voice mic paused — type your answer or tap Speak Your Answer again.");
+        answerInputRef.current?.focus();
+      }
+    };
+
+    recognition.onend = () => {
+      if (isRecordingRef.current) {
+        try {
+          recognition.start();
+        } catch {
+          isRecordingRef.current = false;
+          setIsListening(false);
+        }
+      } else {
+        setIsListening(false);
+      }
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
+  };
+
+  const toggleVoiceCapture = async () => {
+    if (isListening || isRecordingRef.current) {
+      isRecordingRef.current = false;
+      setIsListening(false);
       try {
         recognitionRef.current?.stop?.();
       } catch {
         // ignore
       }
-      setIsListening(false);
-      if (interimSpeech.trim()) {
-        handleSendMessage(interimSpeech.trim());
-        setInterimSpeech("");
+      const finalAnswer = (accumulatedTranscriptRef.current || userInput).trim();
+      setVoiceNote(null);
+      if (finalAnswer) {
+        handleSendMessage(finalAnswer);
       }
       return;
+    }
+
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      setAiSpeaking(false);
     }
 
     const SpeechRec =
@@ -158,58 +283,32 @@ export default function InterviewArenaPage() {
         : null;
 
     if (!SpeechRec) {
-      setVoiceNote("Voice mic isn't supported in this browser — type or pick a quick answer below.");
+      setVoiceNote("Voice recognition isn't supported in this browser — type your answer below.");
+      answerInputRef.current?.focus();
       return;
     }
 
+    // Request explicit microphone permission before starting SpeechRecognition
+    if (navigator.mediaDevices?.getUserMedia) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((track) => track.stop());
+      } catch {
+        setVoiceNote("Microphone permission required — allow mic access or type your answer below.");
+        answerInputRef.current?.focus();
+        return;
+      }
+    }
+
     try {
-      const recognition = new SpeechRec();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = "en-US";
-
-      recognition.onstart = () => {
-        setIsListening(true);
-        setAiSpeaking(false);
-        setVoiceNote("Listening... speak your answer clearly, then click Stop & Send.");
-      };
-
-      recognition.onresult = (event: any) => {
-        let finalText = "";
-        let interim = "";
-        for (let i = event.resultIndex; i < event.results.length; i++) {
-          const piece = event.results[i][0]?.transcript || "";
-          if (event.results[i].isFinal) {
-            finalText += piece + " ";
-          } else {
-            interim += piece;
-          }
-        }
-        if (interim) setInterimSpeech(interim);
-        if (finalText.trim()) {
-          setInterimSpeech("");
-          handleSendMessage(finalText.trim());
-        }
-      };
-
-      recognition.onerror = (ev: any) => {
-        setIsListening(false);
-        if (ev?.error === "not-allowed" || ev?.error === "service-not-allowed") {
-          setVoiceNote("Microphone permission denied — type your answer or use quick replies below.");
-        } else {
-          setVoiceNote("Mic paused — you can type your answer or try speaking again.");
-        }
-      };
-
-      recognition.onend = () => {
-        setIsListening(false);
-      };
-
-      recognitionRef.current = recognition;
-      recognition.start();
+      accumulatedTranscriptRef.current = userInput.trim();
+      isRecordingRef.current = true;
+      startRecognitionSession(SpeechRec);
     } catch {
+      isRecordingRef.current = false;
       setIsListening(false);
       setVoiceNote("Could not start microphone — type your answer below.");
+      answerInputRef.current?.focus();
     }
   };
 
@@ -218,7 +317,7 @@ export default function InterviewArenaPage() {
     setIsRunning(true);
     setTerminalOutput([
       isHrMode
-        ? "[check] Reviewing your HR case notes & STAR structure..."
+        ? "[check] Reviewing your STAR notes & action plan..."
         : `[run] Checking ${language.toUpperCase()} solution...`,
     ]);
 
@@ -227,10 +326,10 @@ export default function InterviewArenaPage() {
       setTerminalOutput(
         isHrMode
           ? [
-              `[check] Structured HR plan verified (${lineCount} lines reviewed)`,
+              `[check] Structured STAR plan reviewed (${lineCount} lines)`,
               `[metrics] Clear KPIs detected: Time-to-Fill & 90-Day Retention`,
               `[rubric] ${persona.complexity.time} · ${persona.complexity.space} · ${persona.complexity.verdict}`,
-              `[done] Ready for follow-up! Check talking points in Live Feedback →`,
+              `[done] Ready for follow-up! Review key points in Live Feedback →`,
             ]
           : [
               `[run] Passed 14/14 test cases (${lineCount} lines · ${language.toUpperCase()})`,
@@ -264,13 +363,29 @@ export default function InterviewArenaPage() {
             <span className="text-xs font-mono text-[#EC4899] bg-white/5 border border-white/10 px-2.5 py-1 rounded-full">
               Timer {formatTimer(elapsedSec)}
             </span>
+            <button
+              type="button"
+              onClick={toggleVoiceReplies}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold border transition-all cursor-pointer ${
+                voiceRepliesEnabled
+                  ? "bg-[#FF007F]/15 border-[#FF007F]/45 text-white"
+                  : "bg-black/80 border-white/15 text-[#9CA3AF]"
+              }`}
+            >
+              {voiceRepliesEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#FF007F]" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" />
+              )}
+              Voice Replies: {voiceRepliesEnabled ? "ON" : "OFF"}
+            </button>
           </div>
           <h1 className="mt-2.5 text-2xl sm:text-3xl font-extrabold text-white font-display tracking-tight">
             {persona.problemTitle}
           </h1>
         </div>
 
-        {/* Interviewer Persona Selector (Includes HR & People Operations) */}
+        {/* Interviewer Persona Selector */}
         <div className="flex flex-wrap items-center gap-2">
           {INTERVIEW_PERSONAS.map((p, idx) => (
             <button
@@ -291,30 +406,30 @@ export default function InterviewArenaPage() {
 
       {/* 3-Column Mock Interview Cockpit */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* ── LEFT COLUMN: Voice Interviewer Panel (4 cols) ──────────────── */}
+        {/* ── LEFT COLUMN: Two-Way Voice Interviewer Panel (4 cols) ──────── */}
         <SpotlightCard className="lg:col-span-4 p-5 flex flex-col justify-between gap-4">
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/10">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#FF007F] to-[#E11D48] flex items-center justify-center shadow-[0_0_18px_rgba(255,0,127,0.45)] shrink-0">
                   <UserCheck className="w-5 h-5 text-white" />
                 </div>
-                <div>
-                  <p className="text-sm font-bold text-white font-display">{persona.name}</p>
-                  <p className="text-[11px] text-[#9CA3AF]">{persona.title}</p>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-white font-display truncate">{persona.name}</p>
+                  <p className="text-[11px] text-[#9CA3AF] truncate">{persona.title}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={toggleVoiceCapture}
-                className={`px-3 py-2 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`shrink-0 px-3 py-2 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                   isListening
                     ? "bg-[#E11D48] border-[#FF007F] text-white shadow-[0_0_18px_rgba(225,29,72,0.55)]"
                     : "bg-[#FF007F]/15 border-[#FF007F]/45 text-[#FF007F] hover:bg-[#FF007F]/25"
                 }`}
               >
                 {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-                {isListening ? "Stop & Send" : "Speak Your Answer"}
+                {isListening ? "Stop & Send Answer" : "Speak Your Answer"}
               </button>
             </div>
 
@@ -331,15 +446,18 @@ export default function InterviewArenaPage() {
                   {isListening
                     ? "Mic Listening..."
                     : aiSpeaking
-                    ? "Interviewer Speaking"
+                    ? "AI Speaking Aloud..."
                     : "Voice Ready"}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setAiSpeaking((s) => !s)}
+                  onClick={() => {
+                    const lastAi = [...transcript].reverse().find((t) => t.speaker === "AI");
+                    if (lastAi) speakAloud(lastAi.text, true);
+                  }}
                   className="text-[#9CA3AF] hover:text-white cursor-pointer"
                 >
-                  {aiSpeaking ? "Pause Wave" : "Play Wave"}
+                  Replay Question
                 </button>
               </div>
               <div className="h-14 flex items-center justify-center gap-1.5">
@@ -361,11 +479,6 @@ export default function InterviewArenaPage() {
                   />
                 ))}
               </div>
-              {interimSpeech && (
-                <p className="mt-2 text-xs text-[#D1D5DB] italic truncate">
-                  &ldquo;{interimSpeech}&rdquo;
-                </p>
-              )}
             </div>
 
             {/* Conversation Transcript */}
@@ -402,7 +515,7 @@ export default function InterviewArenaPage() {
             </div>
           </div>
 
-          {/* Type Answer + Quick Replies */}
+          {/* Real-time Spoken/Typed Answer Box + Quick Replies */}
           <div className="space-y-2.5 pt-2 border-t border-white/10">
             <div className="flex flex-wrap gap-1.5">
               {isHrMode ? (
@@ -466,10 +579,18 @@ export default function InterviewArenaPage() {
               className="flex items-center gap-2"
             >
               <input
+                ref={answerInputRef}
                 type="text"
                 value={userInput}
-                onChange={(e) => setUserInput(e.target.value)}
-                placeholder="Type your answer or click Speak above..."
+                onChange={(e) => {
+                  setUserInput(e.target.value);
+                  accumulatedTranscriptRef.current = e.target.value;
+                }}
+                placeholder={
+                  isListening
+                    ? "Speaking live — words appear here..."
+                    : "Type your answer or click Speak Your Answer..."
+                }
                 className="flex-1 bg-black/90 border border-white/10 focus:border-[#FF007F]/50 focus:outline-none rounded-xl px-3 py-2 text-xs text-white placeholder-[#9CA3AF]"
               />
               <button
@@ -483,7 +604,7 @@ export default function InterviewArenaPage() {
           </div>
         </SpotlightCard>
 
-        {/* ── CENTER COLUMN: Code / Case Notes Editor (5 cols) ────────────── */}
+        {/* ── CENTER COLUMN: STAR Notes (HR) or Code Editor (Tech) (5 cols) */}
         <SpotlightCard className="lg:col-span-5 p-5 flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="rounded-xl bg-black/90 border border-white/10 p-4 space-y-2">
@@ -515,16 +636,22 @@ export default function InterviewArenaPage() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1 p-1 rounded-xl bg-black/90 border border-white/10">
                 {(
-                  [
-                    { id: "python", label: isHrMode ? "Recruiting Plan" : "Python" },
-                    { id: "typescript", label: isHrMode ? "STAR Outline" : "TypeScript" },
-                    { id: "cpp", label: isHrMode ? "HR Checklist" : "C++" },
-                  ] as const
+                  isHrMode
+                    ? [
+                        { id: "typescript", label: "STAR Outline" },
+                        { id: "python", label: "Recruiting Plan" },
+                        { id: "cpp", label: "HR Checklist" },
+                      ]
+                    : [
+                        { id: "python", label: "Python" },
+                        { id: "typescript", label: "TypeScript" },
+                        { id: "cpp", label: "C++" },
+                      ]
                 ).map((lang) => (
                   <button
                     key={lang.id}
                     type="button"
-                    onClick={() => switchLanguage(lang.id)}
+                    onClick={() => switchLanguage(lang.id as "python" | "typescript" | "cpp")}
                     className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold transition-all cursor-pointer ${
                       language === lang.id
                         ? "bg-[#FF007F]/25 text-white border border-[#FF007F]/50"
@@ -560,7 +687,7 @@ export default function InterviewArenaPage() {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 spellCheck={false}
-                aria-label="Interactive code and notes editor"
+                aria-label="Interactive code and STAR notes editor"
                 rows={15}
                 className="flex-1 bg-transparent p-3.5 text-[#D1D5DB] focus:outline-none leading-6 resize-none custom-scrollbar whitespace-pre overflow-x-auto"
               />
@@ -706,7 +833,7 @@ export default function InterviewArenaPage() {
 
           <div className="pt-3 border-t border-white/10 flex items-center gap-2 text-[11px] text-[#9CA3AF]">
             <Sparkles className="w-3.5 h-3.5 text-[#FF007F] shrink-0" />
-            <span>Practice speaking or writing to sharpen your answers.</span>
+            <span>Speak or type your answer — AI replies aloud when Voice Replies is ON.</span>
           </div>
         </SpotlightCard>
       </div>
