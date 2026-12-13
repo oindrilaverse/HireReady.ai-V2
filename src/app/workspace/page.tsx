@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useMemo, type DragEvent } from "react";
+import { useState, useRef, useMemo, useEffect, type DragEvent } from "react";
 import { motion } from "framer-motion";
 import {
   UploadCloud,
@@ -9,8 +9,7 @@ import {
   Copy,
   Sparkles,
   Plus,
-  FileCode2,
-  Cpu,
+  FileText,
   SlidersHorizontal,
   ArrowUpRight,
   Zap,
@@ -27,7 +26,6 @@ import {
   type UniversalAnalysisResult,
 } from "@/lib/universalAnalyzer";
 
-// In-memory SHA-256 analysis cache for instant 0ms tab switches and repeat runs
 const memoryAnalysisCache = new Map<string, UniversalAnalysisResult>();
 
 function presetToResumeText(preset: ResumePreset): string {
@@ -49,7 +47,7 @@ function presetToResult(preset: ResumePreset): UniversalAnalysisResult {
   return {
     detectedDomain: domain,
     matchScore: preset.matchScore,
-    summary: `Aligned ${preset.candidateName} profile against ${preset.jdTitle}.`,
+    summary: `Matched ${preset.candidateName} against ${preset.jdTitle}.`,
     matchedKeywords: preset.skills.map((s) => ({
       keyword: s.name,
       confidence: s.confidence,
@@ -97,7 +95,7 @@ function highlightLine(text: string, targets: string[]) {
     return (
       <span
         key={i}
-        className="px-1.5 py-0.5 mx-0.5 rounded bg-[#ff007f]/20 border border-[#ff007f]/45 text-white font-semibold shadow-[0_0_12px_rgba(255,0,127,0.25)]"
+        className="px-1.5 py-0.5 mx-0.5 rounded bg-[#FF007F]/20 border border-[#FF007F]/50 text-white font-semibold"
       >
         {part}
       </span>
@@ -124,7 +122,7 @@ export default function WorkspacePage() {
   const [isScanning, setIsScanning] = useState(false);
   const [scanCycle, setScanCycle] = useState(1);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
-  const [cacheStatus, setCacheStatus] = useState<string>("Preset Loaded");
+  const [statusLabel, setStatusLabel] = useState<string>("Ready");
   const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -141,12 +139,11 @@ export default function WorkspacePage() {
       `${textToAnalyze.trim()}::${jdToAnalyze.trim()}::${override}`
     );
 
-    // 1. Check 0ms in-memory + sessionStorage cache (unless uploading raw binary PDF/DOCX)
     if (!uploadedFile) {
       const memHit = memoryAnalysisCache.get(hashKey);
       if (memHit) {
         setAnalysis(memHit);
-        setCacheStatus(`0ms Cache Hit · ${memHit.detectedDomain}`);
+        setStatusLabel(`Instant Cache · ${memHit.detectedDomain}`);
         setIsScanning(false);
         return;
       }
@@ -157,7 +154,7 @@ export default function WorkspacePage() {
           const parsed = JSON.parse(stored) as UniversalAnalysisResult;
           memoryAnalysisCache.set(hashKey, parsed);
           setAnalysis(parsed);
-          setCacheStatus(`0ms Session Hit · ${parsed.detectedDomain}`);
+          setStatusLabel(`Instant Cache · ${parsed.detectedDomain}`);
           setIsScanning(false);
           return;
         }
@@ -166,12 +163,10 @@ export default function WorkspacePage() {
       }
     }
 
-    // 2. Progressive reveal: instant preliminary heuristic scan at 0ms
     const prelim = runHeuristicAnalysis(textToAnalyze, jdToAnalyze, override);
     setAnalysis(prelim);
-    setCacheStatus(`Preliminary Scan (${prelim.latencyMs}ms) · Refining...`);
+    setStatusLabel("Scanning...");
 
-    // 3. Call fast Next.js /api/analyze endpoint with 16s timeout guard
     const controller = new AbortController();
     const abortTimer = setTimeout(() => controller.abort(), 16000);
 
@@ -218,18 +213,49 @@ export default function WorkspacePage() {
           } catch {
             // ignore quota errors
           }
-          setCacheStatus(
-            `${finalResult.source === "gemini-2.5-flash" ? "Gemini Flash" : "Fast Heuristic"} · ${finalResult.latencyMs}ms`
-          );
+          setStatusLabel(`Analyzed in ${finalResult.latencyMs}ms`);
         }
       }
     } catch {
-      setCacheStatus(`Fast Heuristic Fallback · ${prelim.latencyMs}ms`);
+      setStatusLabel(`Analyzed in ${prelim.latencyMs}ms`);
     } finally {
       clearTimeout(abortTimer);
       setIsScanning(false);
     }
   };
+
+  // Pick up any file dropped on the Home hero quick-drop zone
+  useEffect(() => {
+    try {
+      const quickName = sessionStorage.getItem("hr-quick-filename");
+      const quickText = sessionStorage.getItem("hr-quick-text");
+      const quickData = sessionStorage.getItem("hr-quick-file-data");
+      const quickType = sessionStorage.getItem("hr-quick-file-type") || "application/pdf";
+
+      if (quickName && quickText) {
+        sessionStorage.removeItem("hr-quick-filename");
+        sessionStorage.removeItem("hr-quick-text");
+        setUploadedFileName(quickName);
+        setResumeDraft(quickText);
+        runUniversalMatch(quickText, customJd, domainOverride);
+      } else if (quickName && quickData) {
+        sessionStorage.removeItem("hr-quick-filename");
+        sessionStorage.removeItem("hr-quick-file-data");
+        sessionStorage.removeItem("hr-quick-file-type");
+        fetch(quickData)
+          .then((r) => r.blob())
+          .then((blob) => {
+            const file = new File([blob], quickName, { type: quickType });
+            setUploadedFileName(quickName);
+            runUniversalMatch(resumeDraft, customJd, domainOverride, file);
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // ignore storage errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSelectPreset = (idx: number) => {
     const next = RESUME_PRESETS[idx];
@@ -242,7 +268,7 @@ export default function WorkspacePage() {
     setUploadedFileName(null);
     setEditResumeMode(false);
     setAnalysis(presetToResult(next));
-    setCacheStatus("Preset Loaded (0ms)");
+    setStatusLabel("Sample Loaded");
     setScanCycle((c) => c + 1);
   };
 
@@ -250,7 +276,7 @@ export default function WorkspacePage() {
     try {
       await navigator.clipboard.writeText(text);
     } catch {
-      // ignore clipboard permissions in headless mode
+      // ignore clipboard errors
     }
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1800);
@@ -287,10 +313,7 @@ export default function WorkspacePage() {
   const computedMatchScore = Math.min(99, Math.max(45, analysis.matchScore + bonusPoints));
 
   const highlightTargets = useMemo(
-    () => [
-      ...analysis.matchedKeywords.map((k) => k.keyword),
-      ...injectedKeywords,
-    ],
+    () => [...analysis.matchedKeywords.map((k) => k.keyword), ...injectedKeywords],
     [analysis.matchedKeywords, injectedKeywords]
   );
 
@@ -314,25 +337,24 @@ export default function WorkspacePage() {
       <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 mb-6">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#ff007f] bg-[#ff007f]/10 border border-[#ff007f]/30 px-3 py-1 rounded-full">
-              <Cpu className="w-3.5 h-3.5" />
-              Universal AI Workspace
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#FF007F] bg-[#FF007F]/10 border border-[#FF007F]/35 px-3 py-1 rounded-full">
+              <Zap className="w-3.5 h-3.5" />
+              Resume &amp; Job Matcher
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono text-[#F59E0B] bg-[#F59E0B]/10 border border-[#F59E0B]/30 px-3 py-1 rounded-full">
-              <Zap className="w-3 h-3" />
-              Domain: {analysis.detectedDomain}
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white bg-white/5 border border-white/15 px-3 py-1 rounded-full">
+              Field: {analysis.detectedDomain}
             </span>
-            <span className="text-[11px] font-mono text-[#94A3B8]">{cacheStatus}</span>
+            <span className="text-[11px] font-mono text-[#9CA3AF]">{statusLabel}</span>
           </div>
           <h1 className="mt-3 text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-display">
-            Universal Resume Parser &amp; JD Alignment
+            Resume &amp; Job Description Matcher
           </h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
-            Auto-adapts to Software/AI, Product, Data, Finance, Marketing, and Operations roles with instant SHA-256 caching.
+          <p className="mt-1 text-sm text-[#9CA3AF]">
+            Upload or paste your resume, drop in any job description, and see exactly what to improve.
           </p>
         </div>
 
-        {/* Quick-Start Multi-Domain Profile Presets */}
+        {/* Sample Resume Presets */}
         <div className="flex flex-wrap items-center gap-2">
           {RESUME_PRESETS.map((preset, idx) => (
             <button
@@ -341,8 +363,8 @@ export default function WorkspacePage() {
               onClick={() => handleSelectPreset(idx)}
               className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
                 presetIndex === idx && !uploadedFileName
-                  ? "bg-gradient-to-r from-[#ff007f]/25 to-[#a855f7]/25 border-[#ff007f]/50 text-white shadow-[0_0_20px_rgba(255,0,127,0.25)]"
-                  : "bg-[#090A0F]/75 border-white/10 text-[#94A3B8] hover:text-white hover:border-white/25"
+                  ? "bg-gradient-to-r from-[#FF007F]/25 to-[#E11D48]/25 border-[#FF007F]/55 text-white shadow-[0_0_20px_rgba(255,0,127,0.25)]"
+                  : "bg-black/80 border-white/10 text-[#9CA3AF] hover:text-white hover:border-white/25"
               }`}
             >
               {preset.label}
@@ -351,19 +373,19 @@ export default function WorkspacePage() {
         </div>
       </div>
 
-      {/* Split-Pane Dark Glass Studio */}
+      {/* Split-Pane Black Glass Studio */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* ── LEFT PANE: Semantic Resume Parser ──────────────────────────── */}
+        {/* ── LEFT PANE: Your Resume ─────────────────────────────────────── */}
         <SpotlightCard className="lg:col-span-6 p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <div>
               <h2 className="text-lg font-bold text-white font-display flex items-center gap-2">
-                <ScanLine className="w-4 h-4 text-[#ff007f]" />
-                Semantic Resume Parser
+                <ScanLine className="w-4 h-4 text-[#FF007F]" />
+                Your Resume
               </h2>
-              <p className="text-xs text-[#94A3B8] mt-0.5">
+              <p className="text-xs text-[#9CA3AF] mt-0.5">
                 {uploadedFileName
-                  ? `Parsed artifact: ${uploadedFileName}`
+                  ? `Uploaded file: ${uploadedFileName}`
                   : `${currentPreset.candidateName} · ${analysis.detectedDomain}`}
               </p>
             </div>
@@ -371,18 +393,18 @@ export default function WorkspacePage() {
               <button
                 type="button"
                 onClick={() => setEditResumeMode((m) => !m)}
-                className="px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 border border-white/15 text-[#CBD5E1] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 border border-white/15 text-[#D1D5DB] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <FileEdit className="w-3.5 h-3.5 text-[#a855f7]" />
-                {editResumeMode ? "Preview Scan" : "Paste Resume"}
+                <FileEdit className="w-3.5 h-3.5 text-[#FF007F]" />
+                {editResumeMode ? "View Highlights" : "Paste Resume"}
               </button>
               <button
                 type="button"
                 onClick={() => runUniversalMatch()}
                 disabled={isScanning}
-                className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-gradient-to-r from-[#ff007f] to-[#a855f7] text-white shadow-[0_0_16px_rgba(255,0,127,0.35)] hover:opacity-95 transition-all cursor-pointer disabled:opacity-60"
+                className="px-4 py-1.5 rounded-full text-xs font-bold bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white shadow-[0_0_18px_rgba(255,0,127,0.4)] hover:opacity-95 transition-all cursor-pointer disabled:opacity-60"
               >
-                {isScanning ? "Scanning..." : "Run Match"}
+                {isScanning ? "Checking..." : "Check Match"}
               </button>
             </div>
           </div>
@@ -398,8 +420,8 @@ export default function WorkspacePage() {
             onClick={() => fileInputRef.current?.click()}
             className={`mb-5 rounded-xl border border-dashed p-4 text-center cursor-pointer transition-all ${
               isDragging
-                ? "border-[#ff007f] bg-[#ff007f]/10"
-                : "border-white/15 bg-white/[0.02] hover:border-[#ff007f]/45 hover:bg-white/[0.04]"
+                ? "border-[#FF007F] bg-[#FF007F]/12"
+                : "border-white/15 bg-white/[0.02] hover:border-[#FF007F]/50 hover:bg-white/[0.04]"
             }`}
           >
             <input
@@ -413,21 +435,21 @@ export default function WorkspacePage() {
               }}
             />
             <div className="flex items-center justify-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-[#ff007f]/20 to-[#a855f7]/20 border border-[#ff007f]/30 flex items-center justify-center">
-                <UploadCloud className="w-4 h-4 text-[#ff007f]" />
+              <div className="w-9 h-9 rounded-lg bg-gradient-to-tr from-[#FF007F]/25 to-[#E11D48]/25 border border-[#FF007F]/35 flex items-center justify-center">
+                <UploadCloud className="w-4 h-4 text-[#FF007F]" />
               </div>
               <div className="text-left">
                 <p className="text-xs font-semibold text-white">
-                  Drop PDF / DOCX / TXT resume or click to inspect
+                  Drop your PDF, DOCX, or TXT resume here (or click to browse)
                 </p>
-                <p className="text-[11px] text-[#94A3B8]">
-                  Sub-3s multi-domain extraction with SHA-256 instant repeat caching
+                <p className="text-[11px] text-[#9CA3AF]">
+                  Works across Engineering, Product, Data, Finance, Marketing, and Operations
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Resume Document Canvas OR Custom Text Editor */}
+          {/* Resume Document View OR Paste Text */}
           {editResumeMode ? (
             <div className="space-y-3">
               <textarea
@@ -435,8 +457,8 @@ export default function WorkspacePage() {
                 onChange={(e) => setResumeDraft(e.target.value)}
                 rows={13}
                 aria-label="Paste custom resume text"
-                placeholder="Paste any resume text (SDE, Product Manager, Data Science, Finance, Marketing, Operations)..."
-                className="w-full rounded-xl bg-[#050508]/90 border border-white/15 focus:border-[#ff007f]/60 focus:outline-none p-4 text-xs sm:text-sm text-[#CBD5E1] leading-relaxed custom-scrollbar"
+                placeholder="Paste your resume text here..."
+                className="w-full rounded-xl bg-black/90 border border-white/15 focus:border-[#FF007F]/60 focus:outline-none p-4 text-xs sm:text-sm text-[#D1D5DB] leading-relaxed custom-scrollbar"
               />
               <div className="flex justify-end">
                 <button
@@ -445,14 +467,14 @@ export default function WorkspacePage() {
                     setEditResumeMode(false);
                     runUniversalMatch(resumeDraft, customJd, domainOverride);
                   }}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-[#ff007f] to-[#a855f7] text-white cursor-pointer"
+                  className="px-5 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white cursor-pointer"
                 >
-                  Save &amp; Run Universal Scan
+                  Save &amp; Analyze Resume
                 </button>
               </div>
             </div>
           ) : (
-            <div className="relative rounded-xl bg-[#050508]/90 border border-white/10 p-5 overflow-hidden">
+            <div className="relative rounded-xl bg-black/90 border border-white/10 p-5 overflow-hidden">
               <motion.div
                 key={scanCycle}
                 aria-hidden="true"
@@ -466,16 +488,16 @@ export default function WorkspacePage() {
                 className="pointer-events-none absolute inset-x-0 top-0 h-16 z-20 will-change-transform"
                 style={{
                   background:
-                    "linear-gradient(180deg, transparent 0%, rgba(255,0,127,0.12) 48%, rgba(255,0,127,0.85) 50%, rgba(168,85,247,0.18) 54%, transparent 100%)",
+                    "linear-gradient(180deg, transparent 0%, rgba(255,0,127,0.12) 48%, rgba(255,0,127,0.85) 50%, rgba(225,29,72,0.18) 54%, transparent 100%)",
                 }}
               />
 
               <div className="relative z-10 space-y-3">
                 <div className="pb-2.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-white font-display">
-                    Extracted Document AST
+                    Highlighted Skills &amp; Experience
                   </span>
-                  <span className="text-[10px] font-mono uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-[#a855f7]/15 border border-[#a855f7]/35 text-[#a855f7]">
+                  <span className="text-[10px] font-mono uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-[#FF007F]/15 border border-[#FF007F]/35 text-[#FF007F]">
                     {analysis.detectedDomain}
                   </span>
                 </div>
@@ -485,22 +507,22 @@ export default function WorkspacePage() {
                     key={i}
                     className="p-3 rounded-lg bg-white/[0.025] border border-white/[0.06]"
                   >
-                    <p className="text-xs sm:text-sm text-[#CBD5E1] leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[#D1D5DB] leading-relaxed">
                       {highlightLine(para, highlightTargets)}
                     </p>
                   </div>
                 ))}
 
                 {injectedKeywords.length > 0 && (
-                  <div className="p-3 rounded-lg bg-[#ff007f]/10 border border-[#ff007f]/35 space-y-1.5">
-                    <p className="text-[10px] font-mono uppercase tracking-widest text-[#ff007f]">
-                      + Staged Skill Injections
+                  <div className="p-3 rounded-lg bg-[#FF007F]/10 border border-[#FF007F]/40 space-y-1.5">
+                    <p className="text-[10px] font-mono uppercase tracking-widest text-[#FF007F]">
+                      + Keywords Added to Preview
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {injectedKeywords.map((kw) => (
                         <span
                           key={kw}
-                          className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#ff007f]/20 text-white border border-[#ff007f]/40"
+                          className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#FF007F]/20 text-white border border-[#FF007F]/45"
                         >
                           {kw}
                         </span>
@@ -512,10 +534,10 @@ export default function WorkspacePage() {
             </div>
           )}
 
-          {/* Extracted Signal Matrix */}
+          {/* Matched Skills */}
           <div className="mt-5">
-            <p className="text-[11px] font-mono uppercase tracking-widest text-[#94A3B8] mb-3">
-              Matched Domain Signals ({analysis.matchedKeywords.length})
+            <p className="text-[11px] font-mono uppercase tracking-widest text-[#9CA3AF] mb-3">
+              Matched Skills Found ({analysis.matchedKeywords.length})
             </p>
             <div className="flex flex-wrap gap-2">
               {analysis.matchedKeywords.map((skill) => (
@@ -523,27 +545,27 @@ export default function WorkspacePage() {
                   key={skill.keyword}
                   className="px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/10 flex items-center gap-2 text-xs"
                 >
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#ff007f]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FF007F]" />
                   <span className="text-white font-medium">{skill.keyword}</span>
-                  <span className="font-mono text-[11px] text-[#a855f7]">{skill.confidence}%</span>
+                  <span className="font-mono text-[11px] text-[#EC4899]">{skill.confidence}%</span>
                 </div>
               ))}
             </div>
           </div>
         </SpotlightCard>
 
-        {/* ── RIGHT PANE: Universal Job Description Alignment ────────────── */}
+        {/* ── RIGHT PANE: Target Job Description & Fixes ─────────────────── */}
         <div className="lg:col-span-6 space-y-6">
           <SpotlightCard className="p-6">
             <div className="flex flex-col sm:flex-row items-center gap-6">
-              {/* Spring-Animated Circular Match Gauge */}
+              {/* Circular Match Gauge */}
               <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
                 <svg className="w-full h-full -rotate-90" viewBox="0 0 128 128">
                   <defs>
                     <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#ff007f" />
+                      <stop offset="0%" stopColor="#FF007F" />
                       <stop offset="55%" stopColor="#EC4899" />
-                      <stop offset="100%" stopColor="#a855f7" />
+                      <stop offset="100%" stopColor="#E11D48" />
                     </linearGradient>
                   </defs>
                   <circle
@@ -574,27 +596,27 @@ export default function WorkspacePage() {
                     suffix="%"
                     className="text-3xl font-black font-display text-white"
                   />
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#ff007f]">
-                    Match Score
+                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#FF007F]">
+                    Job Fit
                   </span>
                 </div>
               </div>
 
-              {/* Target JD & Domain Track Selector */}
+              {/* Target Job Description */}
               <div className="flex-1 w-full space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-[#F59E0B]">
+                  <span className="text-[10px] font-mono uppercase tracking-widest text-[#EC4899]">
                     Target Job Description
                   </span>
                   <select
-                    aria-label="Target Domain Track"
+                    aria-label="Target Industry"
                     value={domainOverride}
                     onChange={(e) => {
                       const nextDomain = e.target.value;
                       setDomainOverride(nextDomain);
                       runUniversalMatch(resumeDraft, customJd, nextDomain);
                     }}
-                    className="bg-[#050508]/90 border border-white/15 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white focus:border-[#ff007f] focus:outline-none cursor-pointer"
+                    className="bg-black border border-white/15 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white focus:border-[#FF007F] focus:outline-none cursor-pointer"
                   >
                     {DOMAIN_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
@@ -609,32 +631,32 @@ export default function WorkspacePage() {
                   onChange={(e) => setCustomJd(e.target.value)}
                   rows={3}
                   aria-label="Target Job Description"
-                  placeholder="Paste any Job Description (Engineering, PM, Finance, Data, Marketing, Operations)..."
-                  className="w-full rounded-xl bg-[#050508]/85 border border-white/10 focus:border-[#ff007f]/50 focus:outline-none p-3 text-xs text-[#CBD5E1] leading-relaxed resize-none custom-scrollbar"
+                  placeholder="Paste any job description here..."
+                  className="w-full rounded-xl bg-black/90 border border-white/10 focus:border-[#FF007F]/50 focus:outline-none p-3 text-xs text-[#D1D5DB] leading-relaxed resize-none custom-scrollbar"
                 />
 
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] text-[#94A3B8] truncate">{analysis.summary}</p>
+                  <p className="text-[11px] text-[#9CA3AF] truncate">{analysis.summary}</p>
                   <button
                     type="button"
                     onClick={() => runUniversalMatch(resumeDraft, customJd, domainOverride)}
-                    className="shrink-0 px-3 py-1 rounded-lg bg-[#ff007f]/15 hover:bg-[#ff007f]/25 border border-[#ff007f]/40 text-[11px] font-bold text-[#ff007f] cursor-pointer"
+                    className="shrink-0 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-[11px] font-bold text-white cursor-pointer"
                   >
-                    Analyze JD
+                    Compare Fit
                   </button>
                 </div>
               </div>
             </div>
 
-            {/* Interactive Keyword Gap Pills */}
+            {/* Missing Keywords to Add */}
             <div className="mt-5 pt-5 border-t border-white/10">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#ff007f]" />
-                  Interactive Skill-Gap Pills ({analysis.detectedDomain})
+                  <Sparkles className="w-3.5 h-3.5 text-[#FF007F]" />
+                  Missing Keywords to Add
                 </span>
-                <span className="text-[11px] text-[#94A3B8]">
-                  Click to stage bullet &amp; simulate score lift
+                <span className="text-[11px] text-[#9CA3AF]">
+                  Click a skill to see your score boost
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -647,17 +669,17 @@ export default function WorkspacePage() {
                       onClick={() => toggleInjectKeyword(gap.keyword)}
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
                         active
-                          ? "bg-[#ff007f]/25 border-[#ff007f] text-white shadow-[0_0_16px_rgba(255,0,127,0.3)]"
-                          : "bg-white/[0.03] border-white/12 text-[#CBD5E1] hover:border-[#F59E0B]/50 hover:text-white"
+                          ? "bg-[#FF007F]/25 border-[#FF007F] text-white shadow-[0_0_16px_rgba(255,0,127,0.3)]"
+                          : "bg-white/[0.03] border-white/12 text-[#D1D5DB] hover:border-[#FF007F]/50 hover:text-white"
                       }`}
                     >
                       {active ? (
-                        <Check className="w-3.5 h-3.5 text-[#ff007f]" />
+                        <Check className="w-3.5 h-3.5 text-[#FF007F]" />
                       ) : (
-                        <Plus className="w-3.5 h-3.5 text-[#F59E0B]" />
+                        <Plus className="w-3.5 h-3.5 text-[#E11D48]" />
                       )}
                       <span>{gap.keyword}</span>
-                      <span className="font-mono text-[10px] text-[#F59E0B]">
+                      <span className="font-mono text-[10px] text-[#EC4899]">
                         +{gap.impactDelta}%
                       </span>
                     </button>
@@ -667,12 +689,12 @@ export default function WorkspacePage() {
             </div>
           </SpotlightCard>
 
-          {/* Tailored Bullet Rewrites (Plain-Text Executive OR LaTeX) */}
+          {/* Improved Resume Bullets */}
           <SpotlightCard className="p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h3 className="text-base font-bold text-white font-display flex items-center gap-2">
-                <FileCode2 className="w-4 h-4 text-[#a855f7]" />
-                Tailored Bullet Rewrites
+                <FileText className="w-4 h-4 text-[#FF007F]" />
+                Improved Resume Bullets
               </h3>
               <div className="flex items-center gap-1 p-1 rounded-full bg-white/5 border border-white/10">
                 {(["executive", "latex"] as const).map((fmt) => (
@@ -680,13 +702,13 @@ export default function WorkspacePage() {
                     key={fmt}
                     type="button"
                     onClick={() => setBulletFormat(fmt)}
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize cursor-pointer ${
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold cursor-pointer ${
                       bulletFormat === fmt
-                        ? "bg-gradient-to-r from-[#ff007f] to-[#a855f7] text-white"
-                        : "text-[#94A3B8] hover:text-white"
+                        ? "bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white"
+                        : "text-[#9CA3AF] hover:text-white"
                     }`}
                   >
-                    {fmt === "executive" ? "Executive Text" : "LaTeX"}
+                    {fmt === "executive" ? "Plain Text" : "LaTeX"}
                   </button>
                 ))}
               </div>
@@ -700,18 +722,18 @@ export default function WorkspacePage() {
                 return (
                   <div
                     key={id}
-                    className="rounded-xl bg-[#050508]/85 border border-white/10 p-4 space-y-2.5"
+                    className="rounded-xl bg-black/90 border border-white/10 p-4 space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-[#94A3B8] line-through truncate">
+                      <span className="text-[11px] text-[#9CA3AF] line-through truncate">
                         {rw.before}
                       </span>
-                      <span className="shrink-0 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#ff007f]/15 text-[#ff007f] border border-[#ff007f]/35">
+                      <span className="shrink-0 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#FF007F]/15 text-[#FF007F] border border-[#FF007F]/35">
                         {rw.gain}
                       </span>
                     </div>
 
-                    <pre className="text-[11px] sm:text-xs font-mono text-[#CBD5E1] whitespace-pre-wrap break-words leading-relaxed bg-white/[0.03] rounded-lg p-3 border border-white/[0.06]">
+                    <pre className="text-[11px] sm:text-xs font-mono text-[#D1D5DB] whitespace-pre-wrap break-words leading-relaxed bg-white/[0.03] rounded-lg p-3 border border-white/[0.06]">
                       {displayBullet}
                     </pre>
 
@@ -719,16 +741,16 @@ export default function WorkspacePage() {
                       <button
                         type="button"
                         onClick={() => handleCopy(id, displayBullet)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-[#ff007f]/20 border border-white/10 hover:border-[#ff007f]/40 text-white transition-all cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-[#FF007F]/20 border border-white/10 hover:border-[#FF007F]/45 text-white transition-all cursor-pointer"
                       >
                         {copied ? (
                           <>
-                            <Check className="w-3.5 h-3.5 text-[#ff007f]" />
-                            Copied Bullet
+                            <Check className="w-3.5 h-3.5 text-[#FF007F]" />
+                            Copied!
                           </>
                         ) : (
                           <>
-                            <Copy className="w-3.5 h-3.5 text-[#a855f7]" />
+                            <Copy className="w-3.5 h-3.5 text-[#FF007F]" />
                             Copy {bulletFormat === "latex" ? "LaTeX" : "Bullet"}
                           </>
                         )}
@@ -747,23 +769,23 @@ export default function WorkspacePage() {
                   return (
                     <div
                       key={id}
-                      className="rounded-xl bg-[#ff007f]/[0.07] border border-[#ff007f]/35 p-4 space-y-2"
+                      className="rounded-xl bg-[#FF007F]/[0.08] border border-[#FF007F]/40 p-4 space-y-2"
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                          <ArrowUpRight className="w-3.5 h-3.5 text-[#ff007f]" />
-                          Generated Bullet: {m.keyword}
+                          <ArrowUpRight className="w-3.5 h-3.5 text-[#FF007F]" />
+                          Suggested Bullet: {m.keyword}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleCopy(id, snippet)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#ff007f] hover:text-white cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#FF007F] hover:text-white cursor-pointer"
                         >
                           {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                           {copied ? "Copied" : "Copy"}
                         </button>
                       </div>
-                      <pre className="text-[11px] font-mono text-[#CBD5E1] whitespace-pre-wrap break-words">
+                      <pre className="text-[11px] font-mono text-[#D1D5DB] whitespace-pre-wrap break-words">
                         {snippet}
                       </pre>
                     </div>
@@ -772,11 +794,11 @@ export default function WorkspacePage() {
             </div>
           </SpotlightCard>
 
-          {/* Dynamic Domain Criteria Scorecards */}
+          {/* Hiring Scorecard */}
           <SpotlightCard className="p-6">
             <h3 className="text-base font-bold text-white font-display flex items-center gap-2 mb-4">
-              <SlidersHorizontal className="w-4 h-4 text-[#F59E0B]" />
-              {analysis.detectedDomain} Rubric Scorecards
+              <SlidersHorizontal className="w-4 h-4 text-[#E11D48]" />
+              Hiring Scorecard ({analysis.detectedDomain})
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {analysis.criteria.map((c) => (
@@ -786,7 +808,7 @@ export default function WorkspacePage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-white">{c.label}</span>
-                    <span className="text-xs font-mono font-bold text-[#ff007f]">{c.score}/100</span>
+                    <span className="text-xs font-mono font-bold text-[#FF007F]">{c.score}/100</span>
                   </div>
                   <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
                     <motion.div
@@ -795,10 +817,10 @@ export default function WorkspacePage() {
                       animate={{ scaleX: c.score / 100 }}
                       transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
                       style={{ originX: 0 }}
-                      className="h-full rounded-full bg-gradient-to-r from-[#ff007f] to-[#a855f7]"
+                      className="h-full rounded-full bg-gradient-to-r from-[#FF007F] to-[#E11D48]"
                     />
                   </div>
-                  <p className="text-[11px] text-[#94A3B8]">{c.note}</p>
+                  <p className="text-[11px] text-[#9CA3AF]">{c.note}</p>
                 </div>
               ))}
             </div>

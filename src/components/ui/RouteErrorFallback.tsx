@@ -21,36 +21,36 @@ export function RouteErrorFallback({
 
   return (
     <div className="min-h-[75vh] pt-28 pb-20 px-6 flex items-center justify-center">
-      <div className="max-w-lg w-full rounded-3xl bg-[#090A0F]/90 backdrop-blur-2xl border border-[#ff007f]/35 p-8 text-center shadow-[0_24px_60px_rgba(0,0,0,0.85)] space-y-5">
-        <div className="w-14 h-14 rounded-2xl bg-[#ff007f]/15 border border-[#ff007f]/40 flex items-center justify-center mx-auto">
-          <AlertTriangle className="w-7 h-7 text-[#ff007f]" />
+      <div className="max-w-lg w-full rounded-3xl bg-black/90 backdrop-blur-2xl border border-[#FF007F]/40 p-8 text-center shadow-[0_24px_60px_rgba(0,0,0,0.9)] space-y-5">
+        <div className="w-14 h-14 rounded-2xl bg-[#FF007F]/15 border border-[#FF007F]/40 flex items-center justify-center mx-auto">
+          <AlertTriangle className="w-7 h-7 text-[#FF007F]" />
         </div>
         <div className="space-y-2">
-          <p className="text-[11px] font-mono uppercase tracking-widest text-[#F59E0B]">
-            {routeLabel} · Safe Recovery Mode
+          <p className="text-[11px] font-mono uppercase tracking-widest text-[#E11D48]">
+            {routeLabel} · Safe Recovery
           </p>
           <h2 className="text-2xl font-extrabold text-white font-display">
             Something hit a snag
           </h2>
-          <p className="text-xs sm:text-sm text-[#94A3B8] leading-relaxed">
-            {error?.message || "A transient rendering error occurred. Your session and workspace data are intact."}
+          <p className="text-xs sm:text-sm text-[#9CA3AF] leading-relaxed">
+            {error?.message || "A temporary rendering error occurred. Your session and data are safe."}
           </p>
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           <button
             type="button"
             onClick={reset}
-            className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-gradient-to-r from-[#ff007f] to-[#a855f7] text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Retry Module
+            Try Again
           </button>
           <Link
             href="/"
             className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-white/5 border border-white/15 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 hover:bg-white/10"
           >
             <Home className="w-3.5 h-3.5" />
-            Command Center
+            Back Home
           </Link>
         </div>
       </div>

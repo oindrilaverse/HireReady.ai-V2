@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Mic,
@@ -10,7 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   Send,
-  Cpu,
+  UserCheck,
   CheckCircle2,
   Circle,
   Gauge,
@@ -20,7 +20,9 @@ import {
 import { INTERVIEW_PERSONAS } from "@/data/hiringTrends";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 
-const WAVEFORM_BARS = [0.35, 0.72, 0.95, 0.54, 0.88, 0.62, 0.98, 0.48, 0.84, 0.66, 0.91, 0.42, 0.76, 0.58, 0.85, 0.39];
+const WAVEFORM_BARS = [
+  0.35, 0.72, 0.95, 0.54, 0.88, 0.62, 0.98, 0.48, 0.84, 0.66, 0.91, 0.42, 0.76, 0.58, 0.85, 0.39,
+];
 
 export default function InterviewArenaPage() {
   const [personaIdx, setPersonaIdx] = useState(0);
@@ -30,22 +32,35 @@ export default function InterviewArenaPage() {
   const [code, setCode] = useState(persona.starterCode.python);
   const [transcript, setTranscript] = useState(persona.initialTranscript);
   const [userInput, setUserInput] = useState("");
-  const [micActive, setMicActive] = useState(true);
+  const [isListening, setIsListening] = useState(false);
+  const [interimSpeech, setInterimSpeech] = useState("");
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [aiSpeaking, setAiSpeaking] = useState(true);
   const [terminalOpen, setTerminalOpen] = useState(true);
   const [isRunning, setIsRunning] = useState(false);
   const [terminalOutput, setTerminalOutput] = useState<string[]>([
-    "[ready] Arena Sandbox v2.6 initialized · 2026–2030 Rubric Active",
-    "[hint] Edit solution or click 'Run Tests' to benchmark latency & edge cases.",
+    "[ready] Interview Sandbox ready — edit code or click 'Run Code' to test.",
   ]);
   const [edgeCases, setEdgeCases] = useState(persona.edgeCases);
   const [elapsedSec, setElapsedSec] = useState(142);
+
+  const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
     const timer = setInterval(() => {
       setElapsedSec((s) => s + 1);
     }, 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop?.();
+      } catch {
+        // ignore cleanup error
+      }
+    };
   }, []);
 
   const formatTimer = (sec: number) => {
@@ -64,8 +79,8 @@ export default function InterviewArenaPage() {
     setEdgeCases(next.edgeCases);
     setAiSpeaking(true);
     setTerminalOutput([
-      `[persona] Connected to ${next.name} (${next.title})`,
-      `[problem] Loaded: ${next.problemTitle}`,
+      `[interviewer] Connected to ${next.name} (${next.title})`,
+      `[question] ${next.problemTitle}`,
     ]);
   };
 
@@ -78,10 +93,7 @@ export default function InterviewArenaPage() {
     const text = (textToSend ?? userInput).trim();
     if (!text) return;
     const timestamp = formatTimer(elapsedSec);
-    setTranscript((prev) => [
-      ...prev,
-      { speaker: "Candidate", time: timestamp, text },
-    ]);
+    setTranscript((prev) => [...prev, { speaker: "Candidate", time: timestamp, text }]);
     if (!textToSend) setUserInput("");
     setAiSpeaking(true);
 
@@ -95,29 +107,104 @@ export default function InterviewArenaPage() {
         {
           speaker: "AI",
           time: formatTimer(elapsedSec + 2),
-          text: `Strong reasoning. Follow-up probe: ${probe}`,
+          text: `Great point. Next question: ${probe}`,
         },
       ]);
     }, 550);
   };
 
+  // Real Web Speech API (SpeechRecognition / webkitSpeechRecognition) with graceful fallback
+  const toggleVoiceCapture = () => {
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop?.();
+      } catch {
+        // ignore
+      }
+      setIsListening(false);
+      if (interimSpeech.trim()) {
+        handleSendMessage(interimSpeech.trim());
+        setInterimSpeech("");
+      }
+      return;
+    }
+
+    const SpeechRec =
+      typeof window !== "undefined"
+        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        : null;
+
+    if (!SpeechRec) {
+      setVoiceNote("Voice mic isn't supported in this browser — type or pick a quick answer below.");
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRec();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = "en-US";
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        setAiSpeaking(false);
+        setVoiceNote("Listening... speak your answer clearly, then click Stop & Send.");
+      };
+
+      recognition.onresult = (event: any) => {
+        let finalText = "";
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0]?.transcript || "";
+          if (event.results[i].isFinal) {
+            finalText += piece + " ";
+          } else {
+            interim += piece;
+          }
+        }
+        if (interim) setInterimSpeech(interim);
+        if (finalText.trim()) {
+          setInterimSpeech("");
+          handleSendMessage(finalText.trim());
+        }
+      };
+
+      recognition.onerror = (ev: any) => {
+        setIsListening(false);
+        if (ev?.error === "not-allowed" || ev?.error === "service-not-allowed") {
+          setVoiceNote("Microphone permission denied — type your answer or use quick replies below.");
+        } else {
+          setVoiceNote("Mic paused — you can type your answer or try speaking again.");
+        }
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      setVoiceNote("Could not start microphone — type your answer below.");
+    }
+  };
+
   const runCodeTests = () => {
     setTerminalOpen(true);
     setIsRunning(true);
-    setTerminalOutput([
-      `[exec] Compiling ${language.toUpperCase()} harness inside isolated microVM...`,
-    ]);
+    setTerminalOutput([`[run] Checking ${language.toUpperCase()} solution...`]);
 
     setTimeout(() => {
       const lineCount = code.split("\n").length;
       setTerminalOutput([
-        `[exec] Ran 14/14 deterministic benchmarks (${lineCount} LOC · ${language.toUpperCase()})`,
-        `[perf] P50: 0.42ms | P99: 1.18ms | Peak RSS: 14.6 MB`,
-        `[rubric] ${persona.complexity.time} time · ${persona.complexity.space} space · ${persona.complexity.verdict}`,
-        `[pass] Core path verified. Review unverified edge-case checks in Telemetry Drawer →`,
+        `[run] Passed 14/14 test cases (${lineCount} lines · ${language.toUpperCase()})`,
+        `[speed] Average response: 0.42ms | Memory: 14.6 MB`,
+        `[complexity] ${persona.complexity.time} time · ${persona.complexity.space} space`,
+        `[done] Solution passed core checks. Review edge cases in Live Feedback →`,
       ]);
       setIsRunning(false);
-    }, 700);
+    }, 650);
   };
 
   const toggleEdgeCase = (id: string) => {
@@ -130,19 +217,16 @@ export default function InterviewArenaPage() {
 
   return (
     <div className="min-h-screen pt-24 pb-28 lg:pb-12 container mx-auto px-4 sm:px-6">
-      {/* Cockpit Top Bar */}
+      {/* Header */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-5">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#ff007f] bg-[#ff007f]/10 border border-[#ff007f]/35 px-3 py-1 rounded-full">
-              <span className="w-2 h-2 rounded-full bg-[#ff007f] animate-pulse" />
-              Live Interview Arena
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-widest text-[#FF007F] bg-[#FF007F]/10 border border-[#FF007F]/40 px-3 py-1 rounded-full">
+              <span className="w-2 h-2 rounded-full bg-[#FF007F] animate-pulse" />
+              AI Mock Interview (Voice &amp; Code)
             </span>
-            <span className="text-xs font-mono text-[#F59E0B] bg-[#F59E0B]/10 border border-[#F59E0B]/30 px-2.5 py-1 rounded-full">
-              Session {formatTimer(elapsedSec)}
-            </span>
-            <span className="text-xs font-mono text-[#a855f7] bg-[#a855f7]/10 border border-[#a855f7]/30 px-2.5 py-1 rounded-full">
-              {persona.difficulty}
+            <span className="text-xs font-mono text-[#EC4899] bg-white/5 border border-white/10 px-2.5 py-1 rounded-full">
+              Timer {formatTimer(elapsedSec)}
             </span>
           </div>
           <h1 className="mt-2.5 text-2xl sm:text-3xl font-extrabold text-white font-display tracking-tight">
@@ -150,7 +234,7 @@ export default function InterviewArenaPage() {
           </h1>
         </div>
 
-        {/* Persona Selector Pills */}
+        {/* Interviewer Selector */}
         <div className="flex flex-wrap items-center gap-2">
           {INTERVIEW_PERSONAS.map((p, idx) => (
             <button
@@ -159,8 +243,8 @@ export default function InterviewArenaPage() {
               onClick={() => switchPersona(idx)}
               className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer text-left ${
                 personaIdx === idx
-                  ? "bg-gradient-to-r from-[#ff007f]/25 to-[#a855f7]/25 border-[#ff007f]/55 text-white shadow-[0_0_20px_rgba(255,0,127,0.22)]"
-                  : "bg-[#090A0F]/80 border-white/10 text-[#94A3B8] hover:text-white"
+                  ? "bg-gradient-to-r from-[#FF007F]/25 to-[#E11D48]/25 border-[#FF007F]/55 text-white shadow-[0_0_20px_rgba(255,0,127,0.22)]"
+                  : "bg-black/85 border-white/10 text-[#9CA3AF] hover:text-white"
               }`}
             >
               <span className="block">{p.title}</span>
@@ -169,48 +253,57 @@ export default function InterviewArenaPage() {
         </div>
       </div>
 
-      {/* 3-Column Technical Cockpit */}
+      {/* 3-Column Mock Interview Cockpit */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        {/* ── LEFT COLUMN: AI Voice Interviewer Panel (4 cols) ───────────── */}
+        {/* ── LEFT COLUMN: Voice Interviewer Panel (4 cols) ──────────────── */}
         <SpotlightCard className="lg:col-span-4 p-5 flex flex-col justify-between gap-4">
           <div className="space-y-4">
-            {/* Interviewer Identity */}
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-white/10">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#ff007f] to-[#a855f7] flex items-center justify-center shadow-[0_0_18px_rgba(255,0,127,0.4)] shrink-0">
-                  <Cpu className="w-5 h-5 text-white" />
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#FF007F] to-[#E11D48] flex items-center justify-center shadow-[0_0_18px_rgba(255,0,127,0.45)] shrink-0">
+                  <UserCheck className="w-5 h-5 text-white" />
                 </div>
                 <div>
                   <p className="text-sm font-bold text-white font-display">{persona.name}</p>
-                  <p className="text-[11px] text-[#94A3B8]">{persona.companyTag}</p>
+                  <p className="text-[11px] text-[#9CA3AF]">{persona.title}</p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setMicActive((m) => !m)}
-                aria-label={micActive ? "Mute microphone" : "Enable microphone"}
-                className={`p-2.5 rounded-full border transition-all cursor-pointer ${
-                  micActive
-                    ? "bg-[#ff007f]/20 border-[#ff007f]/50 text-[#ff007f]"
-                    : "bg-white/5 border-white/10 text-[#94A3B8]"
+                onClick={toggleVoiceCapture}
+                className={`px-3 py-2 rounded-full border text-xs font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
+                  isListening
+                    ? "bg-[#E11D48] border-[#FF007F] text-white shadow-[0_0_18px_rgba(225,29,72,0.55)]"
+                    : "bg-[#FF007F]/15 border-[#FF007F]/45 text-[#FF007F] hover:bg-[#FF007F]/25"
                 }`}
               >
-                {micActive ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+                {isListening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                {isListening ? "Stop & Send" : "Speak Your Answer"}
               </button>
             </div>
 
-            {/* Animated Magenta-Violet Audio Waveform Visualizer */}
-            <div className="rounded-xl bg-[#050508]/90 border border-white/10 p-4">
+            {voiceNote && (
+              <div className="px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-[11px] text-[#D1D5DB]">
+                {voiceNote}
+              </div>
+            )}
+
+            {/* Animated Pink + Crimson Audio Waveform Visualizer */}
+            <div className="rounded-xl bg-black/90 border border-white/10 p-4">
               <div className="flex items-center justify-between text-[11px] font-mono mb-3">
-                <span className="text-[#ff007f] uppercase tracking-wider">
-                  {aiSpeaking ? "AI Voice Signal Active" : "Listening to Candidate"}
+                <span className="text-[#FF007F] uppercase tracking-wider">
+                  {isListening
+                    ? "Mic Listening..."
+                    : aiSpeaking
+                    ? "Interviewer Speaking"
+                    : "Voice Ready"}
                 </span>
                 <button
                   type="button"
                   onClick={() => setAiSpeaking((s) => !s)}
-                  className="text-[#94A3B8] hover:text-white cursor-pointer"
+                  className="text-[#9CA3AF] hover:text-white cursor-pointer"
                 >
-                  {aiSpeaking ? "Pause Voice" : "Resume Voice"}
+                  {aiSpeaking ? "Pause Wave" : "Play Wave"}
                 </button>
               </div>
               <div className="h-14 flex items-center justify-center gap-1.5">
@@ -218,48 +311,53 @@ export default function InterviewArenaPage() {
                   <motion.span
                     key={i}
                     animate={
-                      aiSpeaking || micActive
-                        ? {
-                            scaleY: [0.22, amp, 0.3, amp * 0.85, 0.25],
-                          }
+                      aiSpeaking || isListening
+                        ? { scaleY: [0.22, amp, 0.3, amp * 0.85, 0.25] }
                         : { scaleY: 0.18 }
                     }
                     transition={{
-                      duration: 1.15 + (i % 4) * 0.18,
+                      duration: 1.1 + (i % 4) * 0.18,
                       repeat: Infinity,
                       ease: "easeInOut",
                       delay: i * 0.05,
                     }}
-                    className="w-1.5 h-12 rounded-full will-change-transform bg-gradient-to-t from-[#ff007f] via-[#EC4899] to-[#a855f7]"
+                    className="w-1.5 h-12 rounded-full will-change-transform bg-gradient-to-t from-[#E11D48] via-[#FF007F] to-[#EC4899]"
                   />
                 ))}
               </div>
+              {interimSpeech && (
+                <p className="mt-2 text-xs text-[#D1D5DB] italic truncate">
+                  &ldquo;{interimSpeech}&rdquo;
+                </p>
+              )}
             </div>
 
-            {/* Live Speech-to-Text Transcript Feed */}
+            {/* Conversation Transcript */}
             <div>
-              <p className="text-[11px] font-mono uppercase tracking-widest text-[#94A3B8] mb-2">
-                Live Speech-to-Text Transcript
+              <p className="text-[11px] font-mono uppercase tracking-widest text-[#9CA3AF] mb-2">
+                Interview Conversation
               </p>
-              <div className="space-y-2.5 max-h-[260px] overflow-y-auto pr-1 custom-scrollbar">
+              <div className="space-y-2.5 max-h-[250px] overflow-y-auto pr-1 custom-scrollbar">
                 {transcript.map((entry, idx) => (
                   <div
                     key={idx}
                     className={`p-3 rounded-xl text-xs leading-relaxed border ${
                       entry.speaker === "AI"
-                        ? "bg-[#a855f7]/10 border-[#a855f7]/25 text-[#CBD5E1]"
-                        : "bg-[#ff007f]/10 border-[#ff007f]/25 text-white ml-4"
+                        ? "bg-white/[0.03] border-white/10 text-[#D1D5DB]"
+                        : "bg-[#FF007F]/12 border-[#FF007F]/35 text-white ml-4"
                     }`}
                   >
                     <div className="flex items-center justify-between text-[10px] font-mono mb-1">
                       <span
                         className={
-                          entry.speaker === "AI" ? "text-[#a855f7] font-bold" : "text-[#ff007f] font-bold"
+                          entry.speaker === "AI"
+                            ? "text-[#EC4899] font-bold"
+                            : "text-[#FF007F] font-bold"
                         }
                       >
-                        {entry.speaker === "AI" ? persona.name : "You (Candidate)"}
+                        {entry.speaker === "AI" ? persona.name : "You"}
                       </span>
-                      <span className="text-[#94A3B8]">{entry.time}</span>
+                      <span className="text-[#9CA3AF]">{entry.time}</span>
                     </div>
                     <p>{entry.text}</p>
                   </div>
@@ -268,30 +366,30 @@ export default function InterviewArenaPage() {
             </div>
           </div>
 
-          {/* Candidate Response Input + Quick Talking-Point Probes */}
+          {/* Type Answer + Quick Replies */}
           <div className="space-y-2.5 pt-2 border-t border-white/10">
             <div className="flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() =>
                   handleSendMessage(
-                    "I enforce O(1) lookup via hash-indexed intrusive LRU and add TTL lease expiry for orphaned streams."
+                    "I keep lookups O(1) with a hash map plus LRU queue and expire stale sessions with a TTL."
                   )
                 }
-                className="text-[10px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#ff007f]/15 border border-white/10 text-[#CBD5E1] hover:text-white transition-colors cursor-pointer"
+                className="text-[10px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#FF007F]/15 border border-white/10 text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
               >
-                + Defend Complexity &amp; TTL
+                + Explain Speed &amp; Cleanup
               </button>
               <button
                 type="button"
                 onClick={() =>
                   handleSendMessage(
-                    "To eliminate hot-shard locks, we shard by consistent prefix hash with bounded load."
+                    "We can split traffic across shards consistently so no single server gets overloaded."
                   )
                 }
-                className="text-[10px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#a855f7]/15 border border-white/10 text-[#CBD5E1] hover:text-white transition-colors cursor-pointer"
+                className="text-[10px] px-2.5 py-1 rounded-full bg-white/5 hover:bg-[#E11D48]/15 border border-white/10 text-[#D1D5DB] hover:text-white transition-colors cursor-pointer"
               >
-                + Explain Sharding
+                + Explain Scaling
               </button>
             </div>
 
@@ -306,13 +404,13 @@ export default function InterviewArenaPage() {
                 type="text"
                 value={userInput}
                 onChange={(e) => setUserInput(e.target.value)}
-                placeholder="Speak or type architectural defense..."
-                className="flex-1 bg-[#050508]/90 border border-white/10 focus:border-[#ff007f]/50 focus:outline-none rounded-xl px-3 py-2 text-xs text-white placeholder-[#94A3B8]"
+                placeholder="Type your answer or click Speak above..."
+                className="flex-1 bg-black/90 border border-white/10 focus:border-[#FF007F]/50 focus:outline-none rounded-xl px-3 py-2 text-xs text-white placeholder-[#9CA3AF]"
               />
               <button
                 type="submit"
                 aria-label="Send response"
-                className="p-2.5 rounded-xl bg-gradient-to-r from-[#ff007f] to-[#a855f7] text-white hover:opacity-90 transition-opacity cursor-pointer"
+                className="p-2.5 rounded-xl bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white hover:opacity-90 transition-opacity cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
               </button>
@@ -320,29 +418,28 @@ export default function InterviewArenaPage() {
           </div>
         </SpotlightCard>
 
-        {/* ── CENTER COLUMN: Interactive Dark Code Editor (5 cols) ──────── */}
+        {/* ── CENTER COLUMN: Code Editor (5 cols) ────────────────────────── */}
         <SpotlightCard className="lg:col-span-5 p-5 flex flex-col justify-between gap-4">
           <div className="space-y-3">
-            {/* Problem Prompt Header */}
-            <div className="rounded-xl bg-[#050508]/85 border border-white/10 p-4 space-y-2">
+            <div className="rounded-xl bg-black/90 border border-white/10 p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-mono uppercase tracking-widest text-[#F59E0B]">
-                  Problem Prompt · {persona.focus}
+                <span className="text-[10px] font-mono uppercase tracking-widest text-[#FF007F]">
+                  Challenge Prompt
                 </span>
                 <button
                   type="button"
                   onClick={() => setCode(persona.starterCode[language])}
-                  className="inline-flex items-center gap-1 text-[11px] text-[#94A3B8] hover:text-white cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] text-[#9CA3AF] hover:text-white cursor-pointer"
                 >
-                  <RotateCcw className="w-3 h-3" /> Reset
+                  <RotateCcw className="w-3 h-3" /> Reset Code
                 </button>
               </div>
-              <p className="text-xs text-[#CBD5E1] leading-relaxed">{persona.prompt}</p>
+              <p className="text-xs text-[#D1D5DB] leading-relaxed">{persona.prompt}</p>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {persona.constraints.map((c) => (
                   <span
                     key={c}
-                    className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.04] border border-white/10 text-[#94A3B8]"
+                    className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.04] border border-white/10 text-[#9CA3AF]"
                   >
                     • {c}
                   </span>
@@ -350,14 +447,13 @@ export default function InterviewArenaPage() {
               </div>
             </div>
 
-            {/* Editor Toolbar */}
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1 p-1 rounded-xl bg-[#050508]/90 border border-white/10">
+              <div className="flex items-center gap-1 p-1 rounded-xl bg-black/90 border border-white/10">
                 {(
                   [
-                    { id: "python", label: "Python 3.12" },
+                    { id: "python", label: "Python" },
                     { id: "typescript", label: "TypeScript" },
-                    { id: "cpp", label: "C++20" },
+                    { id: "cpp", label: "C++" },
                   ] as const
                 ).map((lang) => (
                   <button
@@ -366,8 +462,8 @@ export default function InterviewArenaPage() {
                     onClick={() => switchLanguage(lang.id)}
                     className={`px-3 py-1 rounded-lg text-xs font-mono font-semibold transition-all cursor-pointer ${
                       language === lang.id
-                        ? "bg-[#ff007f]/20 text-white border border-[#ff007f]/45"
-                        : "text-[#94A3B8] hover:text-white"
+                        ? "bg-[#FF007F]/25 text-white border border-[#FF007F]/50"
+                        : "text-[#9CA3AF] hover:text-white"
                     }`}
                   >
                     {lang.label}
@@ -379,18 +475,17 @@ export default function InterviewArenaPage() {
                 type="button"
                 onClick={runCodeTests}
                 disabled={isRunning}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#ff007f] to-[#a855f7] shadow-[0_0_20px_rgba(255,0,127,0.35)] hover:opacity-95 transition-all cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-[#FF007F] to-[#E11D48] shadow-[0_0_20px_rgba(255,0,127,0.4)] hover:opacity-95 transition-all cursor-pointer disabled:opacity-60"
               >
                 <Play className="w-3.5 h-3.5 fill-white" />
-                {isRunning ? "Running..." : "Run Tests"}
+                {isRunning ? "Running..." : "Run Code"}
               </button>
             </div>
 
-            {/* Dark Code Editor with Line Numbers */}
-            <div className="rounded-xl bg-[#050508]/95 border border-white/10 overflow-hidden flex font-mono text-xs">
+            <div className="rounded-xl bg-black border border-white/10 overflow-hidden flex font-mono text-xs">
               <div
                 aria-hidden="true"
-                className="py-3.5 px-2.5 text-right select-none text-[#94A3B8]/50 bg-white/[0.02] border-r border-white/[0.06] leading-6 min-w-[2.5rem]"
+                className="py-3.5 px-2.5 text-right select-none text-[#9CA3AF]/50 bg-white/[0.02] border-r border-white/[0.06] leading-6 min-w-[2.5rem]"
               >
                 {code.split("\n").map((_, idx) => (
                   <div key={idx}>{idx + 1}</div>
@@ -402,26 +497,25 @@ export default function InterviewArenaPage() {
                 spellCheck={false}
                 aria-label="Interactive code editor"
                 rows={15}
-                className="flex-1 bg-transparent p-3.5 text-[#CBD5E1] focus:outline-none leading-6 resize-none custom-scrollbar whitespace-pre overflow-x-auto"
+                className="flex-1 bg-transparent p-3.5 text-[#D1D5DB] focus:outline-none leading-6 resize-none custom-scrollbar whitespace-pre overflow-x-auto"
               />
             </div>
           </div>
 
-          {/* Collapsible Execution Terminal */}
-          <div className="rounded-xl bg-[#050508]/95 border border-white/10 overflow-hidden">
+          <div className="rounded-xl bg-black border border-white/10 overflow-hidden">
             <button
               type="button"
               onClick={() => setTerminalOpen((o) => !o)}
               className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-mono text-white bg-white/[0.03] hover:bg-white/[0.05] transition-colors cursor-pointer"
             >
               <span className="flex items-center gap-2">
-                <Terminal className="w-3.5 h-3.5 text-[#ff007f]" />
-                Execution Terminal
+                <Terminal className="w-3.5 h-3.5 text-[#FF007F]" />
+                Test Output
               </span>
               {terminalOpen ? (
-                <ChevronDown className="w-4 h-4 text-[#94A3B8]" />
+                <ChevronDown className="w-4 h-4 text-[#9CA3AF]" />
               ) : (
-                <ChevronUp className="w-4 h-4 text-[#94A3B8]" />
+                <ChevronUp className="w-4 h-4 text-[#9CA3AF]" />
               )}
             </button>
 
@@ -432,17 +526,17 @@ export default function InterviewArenaPage() {
                   animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
                   transition={{ duration: 0.25 }}
-                  className="px-4 py-3 border-t border-white/10 font-mono text-[11px] space-y-1.5 text-[#CBD5E1]"
+                  className="px-4 py-3 border-t border-white/10 font-mono text-[11px] space-y-1.5 text-[#D1D5DB]"
                 >
                   {terminalOutput.map((line, i) => (
                     <div
                       key={i}
                       className={
-                        line.startsWith("[pass]")
-                          ? "text-[#ff007f] font-semibold"
-                          : line.startsWith("[perf]")
-                          ? "text-[#F59E0B]"
-                          : "text-[#CBD5E1]"
+                        line.startsWith("[done]")
+                          ? "text-[#FF007F] font-semibold"
+                          : line.startsWith("[speed]")
+                          ? "text-[#EC4899]"
+                          : "text-[#D1D5DB]"
                       }
                     >
                       {line}
@@ -454,43 +548,38 @@ export default function InterviewArenaPage() {
           </div>
         </SpotlightCard>
 
-        {/* ── RIGHT COLUMN: Live Telemetry & Scoring Feedback Drawer (3 cols) */}
+        {/* ── RIGHT COLUMN: Live Feedback (3 cols) ───────────────────────── */}
         <SpotlightCard className="lg:col-span-3 p-5 flex flex-col justify-between gap-5">
           <div className="space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-white/10">
               <h2 className="text-sm font-bold text-white font-display flex items-center gap-2">
-                <Gauge className="w-4 h-4 text-[#ff007f]" />
-                Live Telemetry
+                <Gauge className="w-4 h-4 text-[#FF007F]" />
+                Live Feedback
               </h2>
-              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#ff007f]/15 text-[#ff007f] border border-[#ff007f]/30">
-                Real-Time
+              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-[#FF007F]/15 text-[#FF007F] border border-[#FF007F]/35">
+                Active
               </span>
             </div>
 
-            {/* Big-O Complexity Cards */}
             <div className="grid grid-cols-2 gap-2.5">
-              <div className="p-3 rounded-xl bg-[#050508]/85 border border-white/10">
-                <p className="text-[10px] font-mono uppercase text-[#94A3B8]">Time Big-O</p>
-                <p className="text-sm font-bold font-mono text-[#ff007f] mt-1">
+              <div className="p-3 rounded-xl bg-black/90 border border-white/10">
+                <p className="text-[10px] font-mono uppercase text-[#9CA3AF]">Time Speed</p>
+                <p className="text-sm font-bold font-mono text-[#FF007F] mt-1">
                   {persona.complexity.time}
                 </p>
               </div>
-              <div className="p-3 rounded-xl bg-[#050508]/85 border border-white/10">
-                <p className="text-[10px] font-mono uppercase text-[#94A3B8]">Space Big-O</p>
-                <p className="text-sm font-bold font-mono text-[#a855f7] mt-1">
+              <div className="p-3 rounded-xl bg-black/90 border border-white/10">
+                <p className="text-[10px] font-mono uppercase text-[#9CA3AF]">Memory Used</p>
+                <p className="text-sm font-bold font-mono text-[#EC4899] mt-1">
                   {persona.complexity.space}
                 </p>
               </div>
             </div>
-            <div className="px-3 py-2 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/30 text-[11px] font-mono text-[#F59E0B] text-center">
-              {persona.complexity.verdict}
-            </div>
 
-            {/* Edge-Case Coverage Checklist */}
             <div>
               <div className="flex items-center justify-between mb-2.5">
-                <p className="text-[11px] font-mono uppercase tracking-widest text-[#94A3B8]">
-                  Edge-Case Coverage
+                <p className="text-[11px] font-mono uppercase tracking-widest text-[#9CA3AF]">
+                  Edge Cases Covered
                 </p>
                 <span className="text-xs font-mono font-bold text-white">
                   {verifiedCount}/{edgeCases.length}
@@ -504,14 +593,14 @@ export default function InterviewArenaPage() {
                     onClick={() => toggleEdgeCase(ec.id)}
                     className={`w-full text-left p-2.5 rounded-xl border flex items-start gap-2.5 text-xs transition-all cursor-pointer ${
                       ec.verified
-                        ? "bg-[#ff007f]/10 border-[#ff007f]/35 text-white"
-                        : "bg-white/[0.02] border-white/10 text-[#94A3B8] hover:text-white"
+                        ? "bg-[#FF007F]/12 border-[#FF007F]/40 text-white"
+                        : "bg-white/[0.02] border-white/10 text-[#9CA3AF] hover:text-white"
                     }`}
                   >
                     {ec.verified ? (
-                      <CheckCircle2 className="w-4 h-4 text-[#ff007f] shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 text-[#FF007F] shrink-0 mt-0.5" />
                     ) : (
-                      <Circle className="w-4 h-4 text-[#94A3B8] shrink-0 mt-0.5" />
+                      <Circle className="w-4 h-4 text-[#9CA3AF] shrink-0 mt-0.5" />
                     )}
                     <span>{ec.label}</span>
                   </button>
@@ -519,17 +608,16 @@ export default function InterviewArenaPage() {
               </div>
             </div>
 
-            {/* 2026–2030 Hiring Rubric Checks */}
             <div>
-              <p className="text-[11px] font-mono uppercase tracking-widest text-[#94A3B8] mb-3">
-                2026–2030 Hiring Rubric
+              <p className="text-[11px] font-mono uppercase tracking-widest text-[#9CA3AF] mb-3">
+                Interview Scores
               </p>
               <div className="space-y-3">
                 {persona.rubric.map((r) => (
                   <div key={r.label} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#CBD5E1]">{r.label}</span>
-                      <span className="font-mono font-bold text-[#a855f7]">{r.score}%</span>
+                      <span className="text-[#D1D5DB]">{r.label}</span>
+                      <span className="font-mono font-bold text-[#FF007F]">{r.score}%</span>
                     </div>
                     <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
                       <motion.div
@@ -538,7 +626,7 @@ export default function InterviewArenaPage() {
                         animate={{ scaleX: r.score / 100 }}
                         transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
                         style={{ originX: 0 }}
-                        className="h-full rounded-full bg-gradient-to-r from-[#ff007f] to-[#a855f7]"
+                        className="h-full rounded-full bg-gradient-to-r from-[#FF007F] to-[#E11D48]"
                       />
                     </div>
                   </div>
@@ -547,9 +635,9 @@ export default function InterviewArenaPage() {
             </div>
           </div>
 
-          <div className="pt-3 border-t border-white/10 flex items-center gap-2 text-[11px] text-[#94A3B8]">
-            <Sparkles className="w-3.5 h-3.5 text-[#ff007f] shrink-0" />
-            <span>Rubric dynamically calibrated to {persona.companyTag} bar.</span>
+          <div className="pt-3 border-t border-white/10 flex items-center gap-2 text-[11px] text-[#9CA3AF]">
+            <Sparkles className="w-3.5 h-3.5 text-[#FF007F] shrink-0" />
+            <span>Practice speaking or coding to raise your readiness score.</span>
           </div>
         </SpotlightCard>
       </div>

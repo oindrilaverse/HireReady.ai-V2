@@ -12,8 +12,8 @@ interface SpotlightCardProps {
 }
 
 /**
- * Executive obsidian glass card with cursor-tracking radial magenta/violet spotlight
- * and a luminous hairline top-edge highlight.
+ * Minimalist pure-black glass card with cursor-tracking hot-pink + crimson-red spotlight
+ * and a clean top-edge hairline highlight.
  */
 export function SpotlightCard({
   children,
@@ -46,15 +46,15 @@ export function SpotlightCard({
       transition={{ duration: 0.5, delay, ease: [0.16, 1, 0.3, 1] }}
       whileHover={hoverLift ? { y: -3 } : undefined}
       className={cn(
-        "relative rounded-2xl bg-[#090A0F]/80 backdrop-blur-2xl border border-white/10 overflow-hidden",
-        "shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_20px_50px_-15px_rgba(0,0,0,0.8)]",
+        "relative rounded-2xl bg-black/82 backdrop-blur-2xl border border-white/10 overflow-hidden",
+        "shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_20px_50px_-15px_rgba(0,0,0,0.9)]",
         className
       )}
     >
-      {/* Top luminous edge highlight */}
+      {/* Top luminous pink-to-crimson hairline */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-[#ff007f]/45 to-transparent"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#FF007F]/50 to-transparent"
       />
 
       {/* Cursor-tracking radial spotlight */}
@@ -63,7 +63,7 @@ export function SpotlightCard({
         className="pointer-events-none absolute -inset-px rounded-2xl transition-opacity duration-300"
         style={{
           opacity: isHovered ? 1 : 0,
-          background: `radial-gradient(420px circle at ${coords.x}px ${coords.y}px, rgba(255, 0, 127, 0.14), rgba(168, 85, 247, 0.06) 45%, transparent 75%)`,
+          background: `radial-gradient(400px circle at ${coords.x}px ${coords.y}px, rgba(255, 0, 127, 0.14), rgba(225, 29, 72, 0.07) 45%, transparent 75%)`,
         }}
       />
 

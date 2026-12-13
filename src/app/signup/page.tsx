@@ -140,16 +140,16 @@ export default function SignupPage() {
             href="/"
             className="inline-flex items-center gap-2 text-2xl font-bold tracking-tighter mb-4 font-display"
           >
-            <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-[#ff007f] to-[#a855f7] flex items-center justify-center border border-white/10 shadow-[0_0_15px_rgba(255,0,127,0.4)]">
+            <div className="h-8 w-8 rounded-lg bg-gradient-to-tr from-[#FF007F] to-[#E11D48] flex items-center justify-center border border-white/10 shadow-[0_0_15px_rgba(255,0,127,0.45)]">
               <span className="text-white text-lg font-extrabold">H</span>
             </div>
             <span className="text-white">
-              HireReady<span className="text-[#ff007f]">.AI</span>
+              HireReady<span className="text-[#FF007F]">.AI</span>
             </span>
           </Link>
           <h1 className="text-3xl font-extrabold text-white font-display">Join HireReady</h1>
-          <p className="text-[#94A3B8] mt-2 text-sm">
-            Unlock universal ATS telemetry &amp; 2026–2030 hiring benchmarks
+          <p className="text-[#9CA3AF] mt-2 text-sm">
+            Create your free account to save resume matches and mock interviews
           </p>
         </div>
 
@@ -230,7 +230,7 @@ export default function SignupPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-gradient-to-r from-[#ff007f] to-[#a855f7] text-white font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed btn-hover shadow-[0_0_24px_rgba(255,0,127,0.4)] cursor-pointer"
+              className="w-full bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white font-bold py-3.5 rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed btn-hover shadow-[0_0_24px_rgba(255,0,127,0.45)] cursor-pointer"
             >
               {loading ? (
                 <Loader2 className="w-5 h-5 animate-spin" />

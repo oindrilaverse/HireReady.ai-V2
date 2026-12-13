@@ -1,15 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, type DragEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
-  Terminal,
+  Mic,
   Sparkles,
   ShieldCheck,
-  Activity,
-  Cpu,
+  UploadCloud,
+  FileSearch,
   Layers,
   Zap,
   Award,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
+import { useCareerStore } from "@/store/careerStore";
 
 const fadeStagger = (delay = 0) => ({
   initial: { opacity: 0, y: 18 },
@@ -26,237 +28,293 @@ const fadeStagger = (delay = 0) => ({
   transition: { duration: 0.65, delay, ease: [0.16, 1, 0.3, 1] as const },
 });
 
-const TELEMETRY_PROFILES = {
-  infra: {
-    label: "AI Infra SDE",
+const MATCH_PROFILES = {
+  tech: {
+    label: "Software & AI",
     score: 98,
-    latency: "14ms TTFT",
+    badge: "Strong Match",
     signals: [
-      { name: "PyTorch 2.x", pct: 97 },
-      { name: "CUDA / Triton", pct: 92 },
-      { name: "vLLM PagedAttn", pct: 95 },
-      { name: "Distributed gRPC", pct: 94 },
+      { name: "System Architecture", pct: 97 },
+      { name: "Python & TypeScript", pct: 95 },
+      { name: "AI & Cloud Scale", pct: 93 },
+      { name: "Quantified Impact", pct: 94 },
     ],
   },
-  agentic: {
-    label: "Agentic AI Eng",
+  business: {
+    label: "Product & Business",
     score: 96,
-    latency: "88.4% pass@1",
+    badge: "Interview Ready",
     signals: [
-      { name: "Agentic DAGs", pct: 98 },
-      { name: "MCP Sandboxes", pct: 94 },
-      { name: "RLVR Verifiers", pct: 91 },
-      { name: "Eval Harnesses", pct: 96 },
+      { name: "Product Strategy", pct: 96 },
+      { name: "Growth & A/B Metrics", pct: 94 },
+      { name: "Stakeholder Leadership", pct: 92 },
+      { name: "Revenue Impact", pct: 95 },
     ],
   },
 } as const;
 
 const WORKFLOW_STAGES = [
   {
-    id: "resume",
-    title: "Resume AST",
-    tag: "01 · Ingest",
-    metric: "LaTeX / PDF Parsed",
-    detail: "Extracts systems architecture, latency deltas, CUDA/PyTorch depth, and agentic eval proof.",
+    id: "upload",
+    title: "1. Upload Your Resume",
+    tag: "Step 01",
+    metric: "PDF, DOCX, or Text",
+    detail: "Drop your resume or paste your experience in seconds — zero reformatting required.",
     icon: Layers,
   },
   {
-    id: "gemini",
-    title: "Gemini AI Engine",
-    tag: "02 · Reason",
-    metric: "2026–2030 Rubric",
-    detail: "Cross-scores bullet impact against live OpenAI, Anthropic, Google, and Meta fresher hiring bars.",
-    icon: Cpu,
+    id: "ai",
+    title: "2. AI Checks Job Fit",
+    tag: "Step 02",
+    metric: "Any Role or Industry",
+    detail: "Compares your experience against any job description and spots missing keywords instantly.",
+    icon: FileSearch,
   },
   {
-    id: "match",
-    title: "Hiring Match",
-    tag: "03 · Verify",
-    metric: "98% Bar Alignment",
-    detail: "Outputs quantified LaTeX rewrites, gap remediation milestones, and live Arena readiness.",
+    id: "land",
+    title: "3. Land More Interviews",
+    tag: "Step 03",
+    metric: "Ready in Under 60s",
+    detail: "Get ready-to-copy resume bullet improvements, a skill roadmap, and live mock interview practice.",
     icon: Zap,
   },
 ] as const;
 
-const LIVE_SCENARIOS = [
-  "Multi-Tenant KV-Cache Eviction",
-  "Tool-Calling Eval Harness",
-  "Idempotent Ledger Saga",
-  "Speculative Decoding Router",
+const PRACTICE_TOPICS = [
+  "System Design & Scaling",
+  "Live Coding Challenges",
+  "Voice Behavioral Prep",
+  "Product & Strategy Cases",
 ];
 
-export default function CommandCenterPage() {
-  const [telemetryMode, setTelemetryMode] = useState<"infra" | "agentic">("infra");
+export default function HomePage() {
+  const router = useRouter();
+  const { setResumeText } = useCareerStore();
+  const [profileMode, setProfileMode] = useState<"tech" | "business">("tech");
   const [activeStage, setActiveStage] = useState<number>(1);
-  const currentTelemetry = TELEMETRY_PROFILES[telemetryMode];
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const currentProfile = MATCH_PROFILES[profileMode];
+
+  const handleQuickFile = async (file: File) => {
+    try {
+      sessionStorage.setItem("hr-quick-filename", file.name);
+      if (file.name.toLowerCase().endsWith(".txt") || file.type === "text/plain") {
+        const txt = await file.text();
+        setResumeText(txt);
+        sessionStorage.setItem("hr-quick-text", txt);
+      } else {
+        // Store base64 data URL briefly for seamless handoff to /workspace
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === "string") {
+            sessionStorage.setItem("hr-quick-file-data", reader.result);
+            sessionStorage.setItem("hr-quick-file-type", file.type || "application/pdf");
+          }
+          router.push("/workspace");
+        };
+        reader.readAsDataURL(file);
+        return;
+      }
+    } catch {
+      // Fallback straight to workspace
+    }
+    router.push("/workspace");
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleQuickFile(file);
+  };
 
   return (
     <div className="min-h-screen flex flex-col pt-24 pb-28 lg:pb-16">
       {/* ── Hero Section ─────────────────────────────────────────────────── */}
-      <section className="container mx-auto px-6 pt-10 pb-20 relative text-center">
-        {/* Subtle hero radial glow */}
+      <section className="container mx-auto px-6 pt-8 pb-16 relative text-center">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[780px] h-[520px] rounded-full blur-3xl opacity-55"
+          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[760px] h-[500px] rounded-full blur-3xl opacity-50"
           style={{
             background:
-              "radial-gradient(circle, rgba(255,0,127,0.14) 0%, rgba(168,85,247,0.10) 45%, transparent 72%)",
+              "radial-gradient(circle, rgba(255,0,127,0.16) 0%, rgba(225,29,72,0.10) 45%, transparent 72%)",
           }}
         />
 
-        <div className="max-w-5xl mx-auto relative z-10">
+        <div className="max-w-4xl mx-auto relative z-10">
           {/* Live Status Pill */}
           <motion.div
             {...fadeStagger(0)}
-            className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-[#090A0F]/85 backdrop-blur-xl border border-[#ff007f]/35 text-[#ff007f] text-[11px] font-bold tracking-widest uppercase mb-8 shadow-[0_0_24px_rgba(255,0,127,0.2)]"
+            className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-black/85 backdrop-blur-xl border border-[#FF007F]/40 text-[#FF007F] text-[11px] font-bold tracking-widest uppercase mb-7 shadow-[0_0_24px_rgba(255,0,127,0.22)]"
           >
             <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#ff007f] opacity-80" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#ff007f]" />
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FF007F] opacity-80" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#E11D48]" />
             </span>
-            2026–2030 SDE &amp; AI Engineer Hiring Engine — Live
+            AI Resume &amp; Interview Coach — Live
           </motion.div>
 
-          {/* Kinetic Staggered Headline */}
+          {/* Headline */}
           <motion.h1
             {...fadeStagger(0.08)}
             className="text-5xl sm:text-6xl md:text-7xl lg:text-[5.25rem] font-extrabold tracking-tight leading-[1.04] font-display mb-6"
           >
-            <span className="block bg-clip-text text-transparent bg-gradient-to-b from-white via-white to-[#CBD5E1]">
+            <span className="block bg-clip-text text-transparent bg-gradient-to-b from-white via-white to-[#D1D5DB]">
               MAKE IT POSSIBLE WITH
             </span>
-            <span className="block mt-1 bg-clip-text text-transparent bg-gradient-to-r from-[#ff007f] via-[#EC4899] to-[#a855f7] drop-shadow-[0_0_32px_rgba(255,0,127,0.3)]">
+            <span className="block mt-1 bg-clip-text text-transparent bg-gradient-to-r from-[#FF007F] via-[#EC4899] to-[#E11D48] drop-shadow-[0_0_32px_rgba(255,0,127,0.35)]">
               HireReady.AI
             </span>
           </motion.h1>
 
-          {/* Executive Subhead */}
+          {/* Clear Human-Friendly Subtitle */}
           <motion.p
             {...fadeStagger(0.16)}
-            className="text-base sm:text-lg md:text-xl text-[#CBD5E1] max-w-2xl mx-auto leading-relaxed mb-10"
+            className="text-base sm:text-lg md:text-xl text-[#D1D5DB] max-w-2xl mx-auto leading-relaxed mb-9"
           >
-            Executive-grade resume telemetry, automated LaTeX impact rewrites, and live
-            AI-Lab interview simulations calibrated for{" "}
-            <span className="text-white font-semibold">2026–2030 fresher SDE &amp; AI Engineer</span>{" "}
-            hiring bars.
+            Upload your resume, see how well it matches any job description in seconds, and practice
+            real voice &amp; coding interviews with instant AI coaching.
           </motion.p>
 
-          {/* Primary & Secondary CTAs */}
+          {/* Centerpiece Unmistakable Primary CTA + Secondary Button */}
           <motion.div
             {...fadeStagger(0.24)}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4"
+            className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-8"
           >
             <Link
               href="/workspace"
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-gradient-to-r from-[#ff007f] via-[#EC4899] to-[#a855f7] text-white font-bold text-sm sm:text-base tracking-wide flex items-center justify-center gap-2.5 shadow-[0_0_36px_rgba(255,0,127,0.45)] btn-hover"
+              className="w-full sm:w-auto px-10 py-5 rounded-full bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white font-extrabold text-base sm:text-lg tracking-wide flex items-center justify-center gap-3 shadow-[0_0_44px_rgba(255,0,127,0.55)] btn-hover"
             >
-              <Sparkles className="w-4 h-4" />
-              Analyze Resume Free
-              <ArrowRight className="w-4 h-4" />
+              <Sparkles className="w-5 h-5" />
+              Analyze My Resume
+              <ArrowRight className="w-5 h-5" />
             </Link>
 
             <Link
               href="/interview-arena"
-              className="w-full sm:w-auto px-8 py-4 rounded-full bg-[#090A0F]/80 backdrop-blur-xl border border-white/15 hover:border-[#a855f7]/50 hover:bg-[#090A0F]/95 text-white font-semibold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] transition-all"
+              className="w-full sm:w-auto px-8 py-4 rounded-full bg-black/80 backdrop-blur-xl border border-white/15 hover:border-[#FF007F]/50 text-white font-semibold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] transition-all"
             >
-              <Terminal className="w-4 h-4 text-[#a855f7]" />
-              Enter Arena
+              <Mic className="w-4 h-4 text-[#FF007F]" />
+              Practice Interview
             </Link>
           </motion.div>
 
-          {/* Company Bar Strip */}
-          <motion.div
-            {...fadeStagger(0.32)}
-            className="mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-[#94A3B8] font-mono"
-          >
-            <span className="uppercase tracking-widest text-[10px] text-[#F59E0B] font-bold">
-              Calibrated Benchmarks
-            </span>
-            <span>OpenAI</span>
-            <span className="text-white/20">/</span>
-            <span>Anthropic</span>
-            <span className="text-white/20">/</span>
-            <span>Google DeepMind</span>
-            <span className="text-white/20">/</span>
-            <span>Meta Infra</span>
-            <span className="text-white/20">/</span>
-            <span>NVIDIA</span>
+          {/* Instant Quick-Drop Resume Zone on Hero */}
+          <motion.div {...fadeStagger(0.3)} className="max-w-xl mx-auto">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              onClick={() => fileInputRef.current?.click()}
+              className={`rounded-2xl border border-dashed px-5 py-4 backdrop-blur-xl cursor-pointer transition-all flex items-center justify-center gap-3.5 ${
+                isDragging
+                  ? "border-[#FF007F] bg-[#FF007F]/15 shadow-[0_0_28px_rgba(255,0,127,0.3)]"
+                  : "border-white/20 bg-black/70 hover:border-[#FF007F]/55 hover:bg-black/85"
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleQuickFile(file);
+                }}
+              />
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#FF007F]/25 to-[#E11D48]/25 border border-[#FF007F]/40 flex items-center justify-center shrink-0">
+                <UploadCloud className="w-5 h-5 text-[#FF007F]" />
+              </div>
+              <div className="text-left">
+                <p className="text-xs sm:text-sm font-semibold text-white">
+                  Quick Drop: Drag your PDF, DOCX, or TXT resume here
+                </p>
+                <p className="text-[11px] text-[#9CA3AF]">
+                  Opens Resume &amp; Job Matcher automatically · Works for every role &amp; industry
+                </p>
+              </div>
+            </div>
           </motion.div>
         </div>
       </section>
 
-      {/* ── 2026–2030 SDE & AI Engineer Bento Grid ───────────────────────── */}
+      {/* ── Clean Bento Overview ─────────────────────────────────────────── */}
       <section className="container mx-auto px-6 py-10 relative z-10">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
           <div>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-widest uppercase text-[#ff007f] bg-[#ff007f]/10 border border-[#ff007f]/30 px-3 py-1 rounded-full">
-              <Activity className="w-3.5 h-3.5" />
-              Live Telemetry Preview
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-widest uppercase text-[#FF007F] bg-[#FF007F]/10 border border-[#FF007F]/35 px-3 py-1 rounded-full">
+              Everything Included
             </span>
             <h2 className="mt-3 text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight font-display">
-              2026–2030 Hiring Intelligence Bento
+              Built to Get You Shortlisted Faster
             </h2>
           </div>
-          <p className="text-sm text-[#94A3B8] max-w-md">
-            Interactive executive telemetry modules built for next-generation distributed systems,
-            AI infrastructure, and agentic engineering roles.
+          <p className="text-sm text-[#9CA3AF] max-w-md">
+            Clear resume scores, tailored rewrite suggestions, voice &amp; coding mock interviews, and
+            a step-by-step career roadmap.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-          {/* Card 1: 98% ATS Match Telemetry (5 cols) */}
+          {/* Card 1: ATS Match Score (5 cols) */}
           <SpotlightCard delay={0.05} hoverLift className="md:col-span-5 p-6">
             <div className="flex flex-col h-full justify-between gap-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="text-[11px] font-mono uppercase tracking-widest text-[#94A3B8]">
-                    ATS Signal Telemetry
+                  <span className="text-[11px] font-mono uppercase tracking-widest text-[#9CA3AF]">
+                    Resume Fit Check
                   </span>
                   <div className="mt-2 flex items-baseline gap-2.5">
                     <AnimatedCounter
-                      value={currentTelemetry.score}
+                      value={currentProfile.score}
                       suffix="%"
-                      className="text-5xl font-black font-display bg-clip-text text-transparent bg-gradient-to-r from-white via-[#EC4899] to-[#ff007f]"
+                      className="text-5xl font-black font-display bg-clip-text text-transparent bg-gradient-to-r from-white via-[#EC4899] to-[#FF007F]"
                     />
-                    <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/30">
-                      {currentTelemetry.latency}
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FF007F]/15 text-[#FF007F] border border-[#FF007F]/35">
+                      {currentProfile.badge}
                     </span>
                   </div>
                 </div>
 
-                {/* Interactive Track Switcher */}
+                {/* Role Preview Switcher */}
                 <div className="flex p-1 rounded-full bg-white/5 border border-white/10">
-                  {(["infra", "agentic"] as const).map((key) => (
+                  {(["tech", "business"] as const).map((key) => (
                     <button
                       key={key}
-                      onClick={() => setTelemetryMode(key)}
+                      type="button"
+                      onClick={() => setProfileMode(key)}
                       className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
-                        telemetryMode === key
-                          ? "bg-gradient-to-r from-[#ff007f] to-[#a855f7] text-white shadow-[0_0_12px_rgba(255,0,127,0.4)]"
-                          : "text-[#94A3B8] hover:text-white"
+                        profileMode === key
+                          ? "bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white shadow-[0_0_12px_rgba(255,0,127,0.4)]"
+                          : "text-[#9CA3AF] hover:text-white"
                       }`}
                     >
-                      {TELEMETRY_PROFILES[key].label}
+                      {MATCH_PROFILES[key].label}
                     </button>
                   ))}
                 </div>
               </div>
 
               <div className="space-y-3">
-                {currentTelemetry.signals.map((sig) => (
+                {currentProfile.signals.map((sig) => (
                   <div key={sig.name} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-[#CBD5E1] font-medium">{sig.name}</span>
-                      <span className="font-mono text-[#ff007f] font-bold">{sig.pct}%</span>
+                      <span className="text-[#D1D5DB] font-medium">{sig.name}</span>
+                      <span className="font-mono text-[#FF007F] font-bold">{sig.pct}%</span>
                     </div>
                     <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
                       <motion.div
-                        key={`${telemetryMode}-${sig.name}`}
+                        key={`${profileMode}-${sig.name}`}
                         initial={{ scaleX: 0 }}
                         animate={{ scaleX: sig.pct / 100 }}
                         transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
                         style={{ originX: 0 }}
-                        className="h-full rounded-full bg-gradient-to-r from-[#ff007f] to-[#a855f7]"
+                        className="h-full rounded-full bg-gradient-to-r from-[#FF007F] to-[#E11D48]"
                       />
                     </div>
                   </div>
@@ -264,75 +322,75 @@ export default function CommandCenterPage() {
               </div>
 
               <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs">
-                <span className="text-[#94A3B8]">Semantic AST verified</span>
+                <span className="text-[#9CA3AF]">Instant keyword &amp; score report</span>
                 <Link
                   href="/workspace"
-                  className="text-[#ff007f] hover:text-[#EC4899] font-semibold inline-flex items-center gap-1"
+                  className="text-[#FF007F] hover:text-[#EC4899] font-semibold inline-flex items-center gap-1"
                 >
-                  Open Workspace <ArrowRight className="w-3.5 h-3.5" />
+                  Try Matcher <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
             </div>
           </SpotlightCard>
 
-          {/* Card 2: Tier-1 SDE Ready Badge (4 cols) */}
+          {/* Card 2: Job-Ready Badge (4 cols) */}
           <SpotlightCard delay={0.12} hoverLift className="md:col-span-4 p-6">
             <div className="flex flex-col h-full justify-between gap-5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-mono uppercase tracking-widest text-[#94A3B8]">
-                  Readiness Seal
+                <span className="text-[11px] font-mono uppercase tracking-widest text-[#9CA3AF]">
+                  Shareable Proof
                 </span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#a855f7]/15 text-[#a855f7] border border-[#a855f7]/35">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#E11D48]/15 text-[#FF007F] border border-[#FF007F]/35">
                   <ShieldCheck className="w-3 h-3" />
                   Verified
                 </span>
               </div>
 
-              <div className="rounded-xl p-5 bg-gradient-to-br from-[#ff007f]/12 via-[#090A0F] to-[#a855f7]/14 border border-[#ff007f]/30 relative overflow-hidden">
+              <div className="rounded-xl p-5 bg-gradient-to-br from-[#FF007F]/14 via-black to-[#E11D48]/14 border border-[#FF007F]/35 relative overflow-hidden">
                 <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#ff007f] to-[#a855f7] flex items-center justify-center shadow-[0_0_24px_rgba(255,0,127,0.45)] shrink-0">
+                  <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-[#FF007F] to-[#E11D48] flex items-center justify-center shadow-[0_0_24px_rgba(255,0,127,0.45)] shrink-0">
                     <Award className="w-6 h-6 text-white" />
                   </div>
                   <div>
-                    <p className="text-xs font-mono text-[#F59E0B] uppercase tracking-wider">
-                      2026–2030 Cohort Seal
+                    <p className="text-xs font-mono text-[#EC4899] uppercase tracking-wider">
+                      Readiness Certificate
                     </p>
                     <h3 className="text-lg font-extrabold text-white font-display">
-                      Tier-1 SDE Ready
+                      Ready for Top Roles
                     </h3>
                   </div>
                 </div>
 
                 <div className="mt-4 grid grid-cols-2 gap-2.5 text-xs">
-                  <div className="rounded-lg bg-black/40 border border-white/10 p-2.5">
-                    <p className="text-[#94A3B8] text-[10px] uppercase">Percentile</p>
-                    <p className="text-white font-bold font-mono mt-0.5">Top 1.8%</p>
+                  <div className="rounded-lg bg-black/70 border border-white/10 p-2.5">
+                    <p className="text-[#9CA3AF] text-[10px] uppercase">Candidate Rank</p>
+                    <p className="text-white font-bold font-mono mt-0.5">Top 2%</p>
                   </div>
-                  <div className="rounded-lg bg-black/40 border border-white/10 p-2.5">
-                    <p className="text-[#94A3B8] text-[10px] uppercase">Bar-Raiser</p>
-                    <p className="text-[#ff007f] font-bold font-mono mt-0.5">Strong Hire</p>
+                  <div className="rounded-lg bg-black/70 border border-white/10 p-2.5">
+                    <p className="text-[#9CA3AF] text-[10px] uppercase">Interview Rating</p>
+                    <p className="text-[#FF007F] font-bold font-mono mt-0.5">Strong Hire</p>
                   </div>
                 </div>
               </div>
 
               <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs">
-                <span className="text-[#94A3B8]">Shareable cryptographic card</span>
+                <span className="text-[#9CA3AF]">Export for LinkedIn &amp; GitHub</span>
                 <Link
                   href="/analytics"
-                  className="text-[#a855f7] hover:text-white font-semibold inline-flex items-center gap-1"
+                  className="text-[#FF007F] hover:text-white font-semibold inline-flex items-center gap-1"
                 >
-                  View Badge <ArrowRight className="w-3.5 h-3.5" />
+                  View Progress <ArrowRight className="w-3.5 h-3.5" />
                 </Link>
               </div>
             </div>
           </SpotlightCard>
 
-          {/* Card 3: 1,200+ Live Scenarios Counter (3 cols) */}
+          {/* Card 3: 1,200+ Practice Questions (3 cols) */}
           <SpotlightCard delay={0.18} hoverLift className="md:col-span-3 p-6">
             <div className="flex flex-col h-full justify-between gap-4">
               <div>
-                <span className="text-[11px] font-mono uppercase tracking-widest text-[#94A3B8]">
-                  Arena Drills
+                <span className="text-[11px] font-mono uppercase tracking-widest text-[#9CA3AF]">
+                  Interview Prep
                 </span>
                 <div className="mt-2">
                   <AnimatedCounter
@@ -340,19 +398,19 @@ export default function CommandCenterPage() {
                     suffix="+"
                     className="text-4xl font-black font-display text-white"
                   />
-                  <p className="text-xs font-semibold text-[#ff007f] mt-1">
-                    Live 2026–2030 Scenarios
+                  <p className="text-xs font-semibold text-[#FF007F] mt-1">
+                    Real Interview Scenarios
                   </p>
                 </div>
               </div>
 
               <div className="space-y-2">
-                {LIVE_SCENARIOS.map((item) => (
+                {PRACTICE_TOPICS.map((item) => (
                   <div
                     key={item}
-                    className="flex items-center gap-2 text-xs text-[#CBD5E1] px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.07]"
+                    className="flex items-center gap-2 text-xs text-[#D1D5DB] px-2.5 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.08]"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#a855f7] shrink-0" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#FF007F] shrink-0" />
                     <span className="truncate">{item}</span>
                   </div>
                 ))}
@@ -360,32 +418,30 @@ export default function CommandCenterPage() {
 
               <Link
                 href="/interview-arena"
-                className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-[#ff007f]/15 border border-white/10 hover:border-[#ff007f]/40 text-xs font-bold text-white text-center transition-all"
+                className="w-full py-2.5 rounded-xl bg-white/5 hover:bg-[#FF007F]/15 border border-white/10 hover:border-[#FF007F]/45 text-xs font-bold text-white text-center transition-all"
               >
-                Launch Live Cockpit →
+                Start Mock Interview →
               </Link>
             </div>
           </SpotlightCard>
 
-          {/* Card 4: Interactive Workflow Beam (Full Width 12 cols) */}
+          {/* Card 4: Simple 3-Step Pipeline */}
           <SpotlightCard delay={0.22} className="md:col-span-12 p-6 sm:p-8">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
               <div>
-                <span className="text-[11px] font-mono uppercase tracking-widest text-[#F59E0B]">
-                  Autonomous Pipeline
+                <span className="text-[11px] font-mono uppercase tracking-widest text-[#E11D48]">
+                  How It Works
                 </span>
                 <h3 className="text-xl sm:text-2xl font-extrabold text-white font-display mt-1">
-                  Resume → Gemini AI → Hiring Match
+                  Resume → AI Check → Job Match
                 </h3>
               </div>
-              <p className="text-xs sm:text-sm text-[#94A3B8] max-w-lg">
-                Select any node in the signal beam to inspect how raw resume artifacts transform into
-                tier-1 hiring verdicts.
+              <p className="text-xs sm:text-sm text-[#9CA3AF] max-w-lg">
+                Three simple steps to fix resume gaps and walk into your next interview prepared.
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 relative">
-              {/* Animated Signal Beam Connector (Desktop) */}
               <div
                 aria-hidden="true"
                 className="hidden md:block absolute top-11 left-[16%] right-[16%] h-[2px] bg-white/10 overflow-hidden rounded-full"
@@ -393,7 +449,7 @@ export default function CommandCenterPage() {
                 <motion.div
                   animate={{ x: ["-40%", "140%"] }}
                   transition={{ duration: 2.6, repeat: Infinity, ease: "linear" }}
-                  className="w-1/3 h-full bg-gradient-to-r from-transparent via-[#ff007f] to-[#a855f7]"
+                  className="w-1/3 h-full bg-gradient-to-r from-transparent via-[#FF007F] to-[#E11D48]"
                 />
               </div>
 
@@ -407,25 +463,25 @@ export default function CommandCenterPage() {
                     onClick={() => setActiveStage(idx)}
                     className={`relative text-left p-5 rounded-2xl border transition-all cursor-pointer ${
                       selected
-                        ? "bg-gradient-to-br from-[#ff007f]/14 via-[#090A0F]/95 to-[#a855f7]/14 border-[#ff007f]/45 shadow-[0_0_30px_rgba(255,0,127,0.16)]"
-                        : "bg-white/[0.03] border-white/10 hover:border-white/20"
+                        ? "bg-gradient-to-br from-[#FF007F]/15 via-black to-[#E11D48]/15 border-[#FF007F]/50 shadow-[0_0_30px_rgba(255,0,127,0.18)]"
+                        : "bg-white/[0.02] border-white/10 hover:border-white/25"
                     }`}
                   >
                     <div className="flex items-center justify-between mb-3">
                       <div
                         className={`w-10 h-10 rounded-xl flex items-center justify-center border ${
                           selected
-                            ? "bg-gradient-to-tr from-[#ff007f] to-[#a855f7] border-white/20 text-white"
-                            : "bg-white/5 border-white/10 text-[#CBD5E1]"
+                            ? "bg-gradient-to-tr from-[#FF007F] to-[#E11D48] border-white/20 text-white"
+                            : "bg-white/5 border-white/10 text-[#D1D5DB]"
                         }`}
                       >
                         <Icon className="w-5 h-5" />
                       </div>
-                      <span className="text-[11px] font-mono text-[#F59E0B]">{stage.tag}</span>
+                      <span className="text-[11px] font-mono text-[#EC4899]">{stage.tag}</span>
                     </div>
                     <h4 className="text-base font-bold text-white font-display">{stage.title}</h4>
-                    <p className="text-xs font-mono text-[#ff007f] mt-0.5">{stage.metric}</p>
-                    <p className="text-xs text-[#94A3B8] mt-2 leading-relaxed">{stage.detail}</p>
+                    <p className="text-xs font-mono text-[#FF007F] mt-0.5">{stage.metric}</p>
+                    <p className="text-xs text-[#9CA3AF] mt-2 leading-relaxed">{stage.detail}</p>
                   </button>
                 );
               })}
@@ -434,37 +490,33 @@ export default function CommandCenterPage() {
         </div>
       </section>
 
-      {/* ── Platform Modules Quick Matrix ────────────────────────────────── */}
-      <section className="container mx-auto px-6 py-12 relative z-10">
+      {/* ── Quick Module Navigation ──────────────────────────────────────── */}
+      <section className="container mx-auto px-6 py-10 relative z-10">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             {
               href: "/workspace",
-              title: "AI Workspace",
-              desc: "Laser semantic resume parser, JD match gauge & 1-click LaTeX rewrites.",
-              icon: Cpu,
-              tag: "Resume + JD",
+              title: "Resume & Job Matcher",
+              desc: "Upload any resume, compare against any job description, and copy improved bullets.",
+              icon: FileSearch,
             },
             {
               href: "/interview-arena",
-              title: "Interview Arena",
-              desc: "3-column AI voice cockpit, live waveform, code editor & Big-O rubric.",
-              icon: Terminal,
-              tag: "Live Mock",
+              title: "AI Mock Interview",
+              desc: "Speak into your mic or write code with live AI follow-up questions and feedback.",
+              icon: Mic,
             },
             {
               href: "/roadmap",
-              title: "2026–2030 Roadmap",
-              desc: "Radar telemetry vs OpenAI, Google, Anthropic & Meta hiring benchmarks.",
+              title: "Career Skill Roadmap",
+              desc: "Compare your skills against top companies and check off key milestones.",
               icon: Compass,
-              tag: "Trajectory",
             },
             {
               href: "/analytics",
-              title: "Readiness Analytics",
-              desc: "Interview score curves, ATS progression & shareable verified credential.",
+              title: "Readiness Score & Progress",
+              desc: "Track your resume & interview score growth and export your readiness badge.",
               icon: BarChart3,
-              tag: "Benchmarks",
             },
           ].map((mod, idx) => {
             const Icon = mod.icon;
@@ -472,21 +524,16 @@ export default function CommandCenterPage() {
               <SpotlightCard key={mod.href} delay={idx * 0.06} hoverLift className="p-5">
                 <Link href={mod.href} className="flex flex-col h-full justify-between gap-4 group">
                   <div>
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="w-9 h-9 rounded-xl bg-[#ff007f]/15 border border-[#ff007f]/30 flex items-center justify-center text-[#ff007f]">
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      <span className="text-[10px] font-mono uppercase tracking-widest text-[#94A3B8]">
-                        {mod.tag}
-                      </span>
+                    <div className="w-9 h-9 rounded-xl bg-[#FF007F]/15 border border-[#FF007F]/35 flex items-center justify-center text-[#FF007F] mb-3">
+                      <Icon className="w-4 h-4" />
                     </div>
-                    <h3 className="text-base font-bold text-white font-display group-hover:text-[#ff007f] transition-colors">
+                    <h3 className="text-base font-bold text-white font-display group-hover:text-[#FF007F] transition-colors">
                       {mod.title}
                     </h3>
-                    <p className="text-xs text-[#94A3B8] mt-1.5 leading-relaxed">{mod.desc}</p>
+                    <p className="text-xs text-[#9CA3AF] mt-1.5 leading-relaxed">{mod.desc}</p>
                   </div>
                   <span className="text-xs font-semibold text-white inline-flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                    Open Module <ArrowRight className="w-3.5 h-3.5 text-[#ff007f]" />
+                    Open Tool <ArrowRight className="w-3.5 h-3.5 text-[#FF007F]" />
                   </span>
                 </Link>
               </SpotlightCard>
@@ -495,33 +542,33 @@ export default function CommandCenterPage() {
         </div>
       </section>
 
-      {/* ── Executive Footer ─────────────────────────────────────────────── */}
-      <footer className="mt-auto border-t border-white/10 bg-[#050508]/70 backdrop-blur-xl">
-        <div className="container mx-auto px-6 py-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#94A3B8]">
+      {/* ── Minimalist Footer ────────────────────────────────────────────── */}
+      <footer className="mt-auto border-t border-white/10 bg-black/80 backdrop-blur-xl">
+        <div className="container mx-auto px-6 py-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#9CA3AF]">
           <div className="flex items-center gap-2">
             <span className="text-white font-bold font-display">
-              HireReady<span className="text-[#ff007f]">.AI</span>
+              HireReady<span className="text-[#FF007F]">.AI</span>
             </span>
-            <span>— 2026–2030 SDE &amp; AI Engineer Readiness Platform</span>
+            <span>— Resume Matcher &amp; AI Interview Coach</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <Link href="/workspace" className="hover:text-white transition-colors">
-              Workspace
+              Resume Matcher
             </Link>
             <Link href="/interview-arena" className="hover:text-white transition-colors">
-              Arena
+              Mock Interview
             </Link>
             <Link href="/roadmap" className="hover:text-white transition-colors">
-              Roadmap
+              Skill Roadmap
             </Link>
             <Link href="/analytics" className="hover:text-white transition-colors">
-              Analytics
+              Progress
             </Link>
             <Link href="/pricing" className="hover:text-white transition-colors">
               Pricing
             </Link>
             <Link href="/login" className="hover:text-white transition-colors">
-              Login
+              Sign In
             </Link>
           </div>
         </div>
