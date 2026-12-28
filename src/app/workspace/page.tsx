@@ -399,7 +399,7 @@ export default function WorkspacePage() {
       {/* Split-Pane Black Glass Studio */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* ── LEFT PANE: Your Resume ─────────────────────────────────────── */}
-        <SpotlightCard className="lg:col-span-6 p-6">
+        <SpotlightCard className="lg:col-span-6 min-w-0 p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <div>
               <h2 className="text-lg font-bold text-white font-display flex items-center gap-2">
@@ -577,7 +577,7 @@ export default function WorkspacePage() {
         </SpotlightCard>
 
         {/* ── RIGHT PANE: Target Job Description & Fixes ─────────────────── */}
-        <div className="lg:col-span-6 space-y-6">
+        <div className="lg:col-span-6 min-w-0 space-y-6">
           <SpotlightCard className="p-6">
             <div className="flex flex-col sm:flex-row items-center gap-6">
               <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
@@ -623,7 +623,7 @@ export default function WorkspacePage() {
                 </div>
               </div>
 
-              <div className="flex-1 w-full space-y-2.5">
+              <div className="flex-1 w-full min-w-0 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[10px] font-mono uppercase tracking-widest text-[#EC4899]">
                     Target Job Description (Optional)

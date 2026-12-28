@@ -36,21 +36,12 @@ export const metadata: Metadata = {
     siteName: "HireReady.AI",
     locale: "en_US",
     type: "website",
-    images: [
-      {
-        url: "/cinematic-poster.jpg",
-        width: 1200,
-        height: 630,
-        alt: "HireReady.AI - Universal AI Resume & Interview Platform",
-      },
-    ],
   },
   twitter: {
     card: "summary_large_image",
     title: "HireReady.AI | Universal AI Career Readiness Platform",
     description:
       "Score your resume against any Job Description in seconds.",
-    images: ["/cinematic-poster.jpg"],
   },
   robots: {
     index: true,
