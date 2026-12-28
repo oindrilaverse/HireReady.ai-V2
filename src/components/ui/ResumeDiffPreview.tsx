@@ -117,7 +117,15 @@ const DIFF_ROLES: DiffRoleItem[] = [
   },
 ];
 
-export function ResumeDiffPreview() {
+interface ResumeDiffPreviewProps {
+  sampleLoaded?: boolean;
+  samplePulseKey?: number;
+}
+
+export function ResumeDiffPreview({
+  sampleLoaded = false,
+  samplePulseKey = 0,
+}: ResumeDiffPreviewProps) {
   const [selectedRoleId, setSelectedRoleId] = useState<"sde" | "hr" | "pm">("sde");
   const [mobileSide, setMobileSide] = useState<"after" | "before">("after");
   const [copied, setCopied] = useState(false);
@@ -136,21 +144,55 @@ export function ResumeDiffPreview() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto mt-10 text-left">
-      <div className="relative rounded-3xl bg-black/85 backdrop-blur-2xl border border-white/10 p-5 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_24px_60px_rgba(0,0,0,0.9)] overflow-hidden">
+    <div id="ats-diff-preview" className="max-w-5xl mx-auto mt-10 text-left scroll-mt-24">
+      <motion.div
+        key={samplePulseKey}
+        initial={samplePulseKey > 0 ? { scale: 0.985, borderColor: "rgba(255,0,127,0.85)" } : false}
+        animate={{ scale: 1, borderColor: sampleLoaded ? "rgba(255,0,127,0.45)" : "rgba(255,255,255,0.1)" }}
+        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+        className={`relative rounded-3xl bg-black/85 backdrop-blur-2xl border p-5 sm:p-7 overflow-hidden transition-shadow duration-500 ${
+          sampleLoaded
+            ? "border-[#FF007F]/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_24px_65px_rgba(255,0,127,0.18)]"
+            : "border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_24px_60px_rgba(0,0,0,0.9)]"
+        }`}
+      >
         {/* Top pink-to-crimson luminous hairline */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#FF007F]/60 to-transparent"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#FF007F]/65 to-transparent"
         />
+
+        {/* One-shot scan sweep when "Try Sample Resume" is clicked */}
+        {samplePulseKey > 0 && (
+          <motion.div
+            key={`sweep-${samplePulseKey}`}
+            aria-hidden="true"
+            initial={{ x: "-120%", opacity: 0.95 }}
+            animate={{ x: "220%", opacity: 0 }}
+            transition={{ duration: 1.15, ease: [0.16, 1, 0.3, 1] }}
+            className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[#FF007F]/22 to-transparent z-20"
+          />
+        )}
 
         {/* Header + Role Switcher Tabs */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-white/10">
           <div>
-            <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-[#FF007F]">
-              <Sparkles className="w-3 h-3" />
-              Instant Before / After Resume Rewrite
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-[#FF007F]">
+                <Sparkles className="w-3 h-3" />
+                Instant Before / After Resume Rewrite
+              </span>
+              {sampleLoaded && (
+                <motion.span
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  className="inline-flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FF007F]/20 border border-[#FF007F]/50 text-white"
+                >
+                  <CheckCircle2 className="w-3 h-3 text-[#FF007F]" />
+                  Sample Resume Loaded
+                </motion.span>
+              )}
+            </div>
             <h2 className="mt-1 text-lg sm:text-xl font-extrabold text-white font-display">
               See how HireReady.AI turns vague bullets into interview-winning proof
             </h2>
@@ -328,7 +370,7 @@ export function ResumeDiffPreview() {
             <button
               type="button"
               onClick={handleCopy}
-              className="px-4 py-2 rounded-full text-xs font-semibold bg-white/5 hover:bg-white/10 border border-white/15 text-white inline-flex items-center gap-1.5 transition-all cursor-pointer"
+              className="px-4 py-2 rounded-full text-xs font-semibold bg-white/5 hover:bg-white/10 border border-white/15 text-white inline-flex items-center gap-1.5 btn-tactile cursor-pointer"
             >
               {copied ? (
                 <>
@@ -345,14 +387,14 @@ export function ResumeDiffPreview() {
 
             <Link
               href="/workspace"
-              className="px-5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white shadow-[0_0_22px_rgba(255,0,127,0.4)] hover:opacity-95 inline-flex items-center gap-1.5 transition-all"
+              className="px-5 py-2 rounded-full text-xs font-extrabold bg-gradient-to-r from-[#FF007F] to-[#E11D48] text-white shadow-[0_0_22px_rgba(255,0,127,0.4)] btn-hover inline-flex items-center gap-1.5"
             >
               Try With Your Own Resume
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }

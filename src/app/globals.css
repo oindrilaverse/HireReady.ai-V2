@@ -75,13 +75,24 @@ body {
 }
 
 @utility btn-hover {
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
   &:hover {
     transform: translateY(-1.5px);
-    box-shadow: 0 0 32px rgba(255, 0, 127, 0.55);
+    box-shadow: 0 0 36px rgba(255, 0, 127, 0.6), 0 0 70px -10px rgba(225, 29, 72, 0.45);
   }
   &:active {
-    transform: translateY(0) scale(0.98);
+    transform: translateY(0.5px) scale(0.97);
+    box-shadow: 0 0 22px rgba(255, 0, 127, 0.45);
+  }
+}
+
+@utility btn-tactile {
+  transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  &:hover {
+    transform: translateY(-1px);
+  }
+  &:active {
+    transform: translateY(0.5px) scale(0.97);
   }
 }
 
@@ -118,5 +129,157 @@ body {
   }
   100% {
     background-position: -200% 0;
+  }
+}
+
+/* ── 2027 AI Studio Backdrop & Micro-Interaction Animations (GPU-only) ── */
+
+@keyframes studioGridDrift {
+  0% {
+    transform: rotateX(64deg) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: rotateX(64deg) translate3d(0, 56px, 0);
+  }
+}
+
+.studio-perspective-grid-plane {
+  position: absolute;
+  left: -35%;
+  right: -35%;
+  top: 22%;
+  bottom: -45%;
+  transform-origin: center top;
+  transform: rotateX(64deg) translate3d(0, 0, 0);
+  background-image:
+    linear-gradient(to right, rgba(255, 0, 127, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(225, 29, 72, 0.11) 1px, transparent 1px);
+  background-size: 56px 56px;
+  will-change: transform;
+  animation: studioGridDrift 18s linear infinite;
+}
+
+.studio-perspective-grid-mask {
+  mask-image: radial-gradient(ellipse 75% 68% at 50% 42%, rgba(0, 0, 0, 1) 18%, rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0) 92%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 68% at 50% 42%, rgba(0, 0, 0, 1) 18%, rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0) 92%);
+}
+
+@keyframes borderBeamSpin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.border-beam-rotor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 240%;
+  aspect-ratio: 1 / 1;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 285deg,
+    rgba(225, 29, 72, 0.5) 318deg,
+    rgba(255, 0, 127, 1) 344deg,
+    rgba(255, 160, 210, 0.95) 354deg,
+    transparent 360deg
+  );
+  will-change: transform;
+  animation: borderBeamSpin 5.5s linear infinite;
+}
+
+.border-beam-rotor-intense {
+  animation-duration: 2.2s;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 240deg,
+    rgba(225, 29, 72, 0.85) 288deg,
+    rgba(255, 0, 127, 1) 334deg,
+    rgba(255, 200, 230, 1) 352deg,
+    transparent 360deg
+  );
+}
+
+@keyframes laserSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.9;
+  }
+  88% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.laser-sweep-beam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 0, 127, 0.08) 40%,
+    rgba(255, 0, 127, 0.24) 72%,
+    rgba(225, 29, 72, 0.55) 95%,
+    transparent 100%
+  );
+  will-change: transform, opacity;
+  animation: laserSweep 4.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.laser-sweep-beam-intense {
+  animation-duration: 2s;
+  opacity: 1;
+}
+
+@keyframes pillShimmer {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-18deg);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-18deg);
+  }
+}
+
+.status-pill-shimmer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 0, 127, 0.28) 50%,
+    transparent 100%
+  );
+  will-change: transform;
+  animation: pillShimmer 3.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-perspective-grid-plane,
+  .border-beam-rotor,
+  .laser-sweep-beam,
+  .status-pill-shimmer,
+  .skeleton {
+    animation: none !important;
+  }
+  .laser-sweep-beam,
+  .status-pill-shimmer {
+    opacity: 0 !important;
   }
 }
