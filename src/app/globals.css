@@ -32,6 +32,7 @@
 html {
   background-color: #000000;
   color-scheme: dark;
+  overflow-x: clip;
 }
 
 body {
@@ -39,7 +40,7 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans), Arial, Helvetica, sans-serif;
   min-height: 100vh;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Luxury Black Glassmorphism */

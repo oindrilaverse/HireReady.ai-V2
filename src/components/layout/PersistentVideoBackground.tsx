@@ -4,9 +4,9 @@ import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 
 /**
- * Minimalist dark AI SaaS ambient backdrop mounted at the root layout.
+ * Zero-lag abstract dark AI SaaS backdrop mounted at the root layout.
  * Pure obsidian base (#050507) with slow-drifting hot-pink (#FF007F) and
- * crimson-red (#E11D48) radial mesh orbs + masked architectural grid.
+ * crimson-red (#E11D48) radial ambient mesh glows + 48px architectural grid.
  */
 export function PersistentVideoBackground() {
   const pathname = usePathname();
@@ -15,11 +15,11 @@ export function PersistentVideoBackground() {
 
   return (
     <div
-      className="fixed inset-0 h-[100dvh] w-screen z-0 overflow-hidden pointer-events-none select-none bg-[#050507]"
+      className="pointer-events-none fixed inset-0 -z-10 h-[100dvh] w-screen overflow-hidden select-none bg-[#050507]"
       style={{ transform: "translateZ(0)" }}
       aria-hidden="true"
     >
-      {/* Pure obsidian base gradient */}
+      {/* Pure obsidian base */}
       <div
         className="absolute inset-0"
         style={{
@@ -28,7 +28,7 @@ export function PersistentVideoBackground() {
         }}
       />
 
-      {/* Slow-drifting Hot Pink radial mesh orb */}
+      {/* Slow-drifting Hot Pink ambient mesh glow */}
       <motion.div
         animate={
           prefersReducedMotion
@@ -48,7 +48,7 @@ export function PersistentVideoBackground() {
         style={{ background: "rgba(255, 0, 127, 0.14)" }}
       />
 
-      {/* Slow-drifting Crimson Red radial mesh orb */}
+      {/* Slow-drifting Crimson Red ambient mesh glow */}
       <motion.div
         animate={
           prefersReducedMotion
@@ -79,26 +79,26 @@ export function PersistentVideoBackground() {
         />
       )}
 
-      {/* Faint architectural dot + grid overlay with soft radial edge fade */}
+      {/* Faint 48px architectural grid overlay with soft radial fade mask */}
       <div
-        className="absolute inset-0 opacity-[0.04]"
+        className="absolute inset-0"
         style={{
           backgroundImage:
-            "linear-gradient(to right, rgba(255, 255, 255, 0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.35) 1px, transparent 1px), radial-gradient(circle, rgba(255, 0, 127, 0.7) 1px, transparent 1px)",
-          backgroundSize: "64px 64px, 64px 64px, 32px 32px",
+            "linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px)",
+          backgroundSize: "48px 48px",
           maskImage:
-            "radial-gradient(ellipse 80% 70% at 50% 35%, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%)",
+            "radial-gradient(ellipse 78% 68% at 50% 35%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%)",
           WebkitMaskImage:
-            "radial-gradient(ellipse 80% 70% at 50% 35%, rgba(0,0,0,1) 30%, rgba(0,0,0,0) 100%)",
+            "radial-gradient(ellipse 78% 68% at 50% 35%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%)",
         }}
       />
 
-      {/* Deeper obsidian scrim on inner workspaces for crisp code, charts, and text */}
+      {/* Slightly deeper obsidian scrim on inner pages for maximum legibility */}
       <div
         className={
           isHome
-            ? "absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/70 transition-opacity duration-500"
-            : "absolute inset-0 bg-[#020204]/60 transition-opacity duration-500"
+            ? "absolute inset-0 bg-gradient-to-b from-black/30 via-transparent to-black/65 transition-opacity duration-500"
+            : "absolute inset-0 bg-[#020204]/65 transition-opacity duration-500"
         }
       />
     </div>

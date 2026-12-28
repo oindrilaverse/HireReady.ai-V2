@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { SpotlightCard } from "@/components/ui/SpotlightCard";
 import { AnimatedCounter } from "@/components/ui/AnimatedCounter";
+import { ResumeDiffPreview } from "@/components/ui/ResumeDiffPreview";
 import { useCareerStore } from "@/store/careerStore";
 
 const fadeStagger = (delay = 0) => ({
@@ -131,9 +132,9 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col pt-24 pb-28 lg:pb-16">
+    <div className="min-h-screen flex flex-col pt-24 pb-28 lg:pb-16 overflow-x-clip">
       {/* ── Hero Section ─────────────────────────────────────────────────── */}
-      <section className="container mx-auto px-6 pt-8 pb-16 relative text-center">
+      <section className="container mx-auto px-6 pt-8 pb-16 relative text-center overflow-x-clip">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[760px] h-[500px] rounded-full blur-3xl opacity-50"
@@ -239,6 +240,11 @@ export default function HomePage() {
                 </p>
               </div>
             </div>
+          </motion.div>
+
+          {/* Interactive Before / After Resume Diff View (Zero-Upload Preview) */}
+          <motion.div {...fadeStagger(0.36)}>
+            <ResumeDiffPreview />
           </motion.div>
         </div>
       </section>

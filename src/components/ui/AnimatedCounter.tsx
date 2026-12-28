@@ -19,7 +19,7 @@ export function AnimatedCounter({
   className,
 }: AnimatedCounterProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const isInView = useInView(ref, { once: true, amount: 0.2 });
+  const isInView = useInView(ref, { once: true, amount: "some" });
   const motionValue = useMotionValue(0);
   const springValue = useSpring(motionValue, {
     stiffness: 90,

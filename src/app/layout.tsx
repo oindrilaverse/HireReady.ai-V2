@@ -59,7 +59,7 @@ export default function RootLayout({
       lang="en"
       className={`${outfit.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#050508] text-white relative selection:bg-[#ff007f]/35 selection:text-white">
+      <body className="min-h-full flex flex-col bg-transparent text-white relative selection:bg-[#FF007F]/35 selection:text-white">
         <AuthProvider>
           <PersistentVideoBackground />
           <FloatingNav />
